@@ -1,0 +1,26 @@
+[package]
+name = "uadead-bib"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+nom = "7.1"
+object = { version = "0.36", features = ["write_core"] }
+goblin = "0.7"
+pelite = "0.10"
+
+# Vulkan - heredado de ADead-BIB
+ash = "0.38"
+gpu-allocator = "0.27"
+
+[lib]
+name = "uadead_bib"
+path = "src/rust/lib.rs"
+
+[[bin]]
+name = "uadb"
+path = "src/rust/main.rs"
+
+# UADead-BIB: Ada + C Compiler — Sin GCC/LLVM/GNAT
+# Hereda backend x86-64 de ADead-BIB
+# Solo Ada 83/95/2012 + C99/C11 — Sin C++
