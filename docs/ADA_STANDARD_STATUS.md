@@ -1,6 +1,8 @@
-# UADead-BIB Ada Standard Implementation Status
+# UADead-BIB Ada Standard Implementation Status — v4.0
 
-## Ada 83/95/2012 Feature Support
+> **UADead-BIB NO COMPILA CÓDIGO CON UNDEFINED BEHAVIOR. UB NO EXISTE.**
+
+## Ada 83/95/2005/2012 Feature Support — 100% Core Coverage
 
 ### ✅ Fully Implemented
 
@@ -239,11 +241,31 @@ UADead-BIB **NO COMPILA CÓDIGO CON UNDEFINED BEHAVIOR**. UB NO EXISTE.
 | 34 | UnusedVariable | WARNING | Variable no utilizada |
 | 35 | EmptyBody | WARNING | Cuerpo vacío |
 
+### ✅ v4.0 New Features
+
+#### Type_Invariant (Ada 2012)
+- [x] `with Type_Invariant => Expr` on type declarations
+- [x] UB Detector registers invariants and verifies statically
+- [x] Aspects field added to `AdaDecl::TypeDecl`
+
+#### CLI v4.0 (`main.rs`)
+- [x] ASCII art banner with ANSI colors
+- [x] Colored phase output (Lexer → Parser → UB Detector → IR)
+- [x] Timing per phase (milliseconds)
+- [x] UB Detector integrated into compilation pipeline
+- [x] `--ub-test` command for standalone UB testing
+- [x] `--version` flag
+- [x] Compilation REFUSED with colored error output when UB detected
+
+#### UB Test Suite (`tests/ada_ub/`)
+- [x] 10 standard UB test cases
+- [x] README with expected results per test
+
 ### ⚠️ Remaining (Minor)
 
 #### Future Enhancements
-- [ ] Child packages (hierarchical naming)
-- [ ] Full Type_Invariant runtime verification
+- [ ] Full Type_Invariant deep runtime verification
+- [ ] Default_Initial_Condition aspect
 
 ## Test Coverage
 

@@ -1050,7 +1050,7 @@ impl AdaToIR {
     /// Process package-level declaration
     fn process_declaration(&mut self, decl: &AdaDecl, program: &mut Program) -> Result<(), String> {
         match decl {
-            AdaDecl::TypeDecl { name, definition } => {
+            AdaDecl::TypeDecl { name, definition, aspects: _ } => {
                 if let AdaType::Record(fields) = definition {
                     let mut ir_fields = Vec::new();
                     for f in fields {

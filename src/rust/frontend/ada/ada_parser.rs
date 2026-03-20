@@ -847,9 +847,17 @@ impl AdaParser {
         let name = self.expect_identifier()?;
         self.expect(&AdaToken::Is)?;
         let definition = self.parse_type_definition()?;
+        
+        // Parse optional aspects: with Type_Invariant => ..., ...
+        let aspects = if self.eat(&AdaToken::With) {
+            self.parse_aspects()?
+        } else {
+            Vec::new()
+        };
+        
         self.expect_semicolon()?;
 
-        Ok(AdaDecl::TypeDecl { name, definition })
+        Ok(AdaDecl::TypeDecl { name, definition, aspects })
     }
 
     fn parse_subtype_decl(&mut self) -> Result<AdaDecl, String> {

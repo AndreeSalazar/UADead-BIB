@@ -593,10 +593,11 @@ pub enum AdaDecl {
         init_value: Option<AdaExpr>,
     },
 
-    /// Type declaration: type T is ...
+    /// Type declaration: type T is ... with Type_Invariant => ...
     TypeDecl {
         name: std::string::String,
         definition: AdaType,
+        aspects: Vec<AdaAspect>,
     },
 
     /// Subtype declaration: subtype S is T range L .. H

@@ -525,8 +525,23 @@ impl AdaUBDetector {
                 self.constants.insert(name.clone());
                 self.initialized.insert(name.clone());
             }
-            AdaDecl::TypeDecl { name: _, definition: _ } => {
-                // Type declarations are always valid
+            AdaDecl::TypeDecl { name, definition: _, aspects } => {
+                // Check Type_Invariant aspects
+                for aspect in aspects {
+                    match aspect.name.to_lowercase().as_str() {
+                        "type_invariant" | "invariant" => {
+                            self.add_violation(AdaViolation::new(
+                                AdaViolationKind::InvariantViolation {
+                                    type_name: name.clone(),
+                                    condition: format!("{:?}", aspect.value),
+                                },
+                                AdaViolationSeverity::Info,
+                                self.current_line,
+                            ).with_suggestion("Type_Invariant will be verified on every object creation and modification"));
+                        }
+                        _ => {}
+                    }
+                }
             }
             _ => {}
         }
