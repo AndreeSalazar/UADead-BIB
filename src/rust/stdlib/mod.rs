@@ -1,18 +1,19 @@
 // ============================================================
-// ADead-BIB Standard Library v7.0
+// UADead-BIB Standard Library v1.0
 // ============================================================
-// PROPIA — Sin libc externa — Sin linker
+// PROPIA — Sin libc externa — Sin linker — Sin GNAT
 //
-// Cada fastos_*.rs implementa las funciones de su header
-// correspondiente usando syscalls directos o instrucciones x87/SSE2.
+// C: fastos_*.rs implementa funciones usando syscalls/x87/SSE2
+// Ada: ada/*.rs implementa paquetes estándar Ada 83/95/2012
 //
-// header_main.h hereda TODO automáticamente.
+// header_main.h hereda TODO automáticamente (C).
+// Ada.* packages disponibles via with clause.
 // Tree shaking garantiza que solo lo usado llega al binario.
 // ============================================================
 
 pub mod header_main;
 pub mod c;
-// cpp removed — UADead-BIB is Ada + C only
+pub mod ada;
 
 #[cfg(test)]
 mod integration_tests;
@@ -22,3 +23,5 @@ mod canon_tests;
 mod fase_tests;
 
 pub use header_main::HeaderMain;
+pub use ada::get_ada_package;
+pub use ada::is_ada_stdlib_symbol;

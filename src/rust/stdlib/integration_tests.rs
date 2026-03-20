@@ -98,55 +98,65 @@ mod tests {
     }
 
     // ================================================================
-    // Test 2: C++ with #include <header_main.h> — std::cout
+    // Test 2: Ada with standard library (UADead-BIB v1.0)
     // ================================================================
-    // C++ mode: header_main.h inyecta declaraciones C + reconoce STL.
-    // std::cout << "..." es reconocido por parser prescan.
+    // Ada mode: UADead-BIB compiles Ada 83/95/2012 natively.
+    // Sin GNAT. Sin GCC. Solo UADead-BIB.
     // ================================================================
 
     #[test]
-    fn test_cpp_header_main_printf() {
-        use crate::frontend::cpp::cpp_to_ir::compile_cpp_to_program;
+    fn test_ada_hello_world() {
+        use crate::frontend::ada::ada_lexer::AdaLexer;
+        use crate::frontend::ada::ada_parser::AdaParser;
+        use crate::frontend::ada::ada_to_ir::AdaToIR;
 
         let source = r#"
-            #include <header_main.h>
-
-            int main() {
-                printf("Hello from C++ with header_main.h!\n");
-                return 0;
-            }
+            procedure Hello is
+            begin
+                null;
+            end Hello;
         "#;
 
-        let program = compile_cpp_to_program(source)
-            .expect("C++ header_main.h + printf debe compilar sin error");
+        let mut lexer = AdaLexer::new(source);
+        let (tokens, lines) = lexer.tokenize();
+        let mut parser = AdaParser::new(tokens, lines);
+        let unit = parser.parse_compilation_unit()
+            .expect("Ada Hello World debe parsear");
 
-        assert!(program.functions.len() >= 1, "should have at least main");
-        assert!(program.functions.iter().any(|f| f.name == "main"), "should have main function");
+        let mut converter = AdaToIR::new();
+        let program = converter.convert(&unit)
+            .expect("Ada Hello World debe convertir a IR");
+
+        assert!(program.functions.len() >= 1, "should have at least 1 procedure");
     }
 
     #[test]
-    fn test_cpp_header_main_cpp_features() {
-        use crate::frontend::cpp::cpp_to_ir::compile_cpp_to_program;
+    fn test_ada_with_variables() {
+        use crate::frontend::ada::ada_lexer::AdaLexer;
+        use crate::frontend::ada::ada_parser::AdaParser;
+        use crate::frontend::ada::ada_to_ir::AdaToIR;
 
         let source = r#"
-            #include <header_main.h>
-
-            int factorial(int n) {
-                if (n <= 1) return 1;
-                return n * factorial(n - 1);
-            }
-
-            int main() {
-                int result = factorial(10);
-                printf("10! = %d\n", result);
-                return 0;
-            }
+            procedure Test is
+                X : Integer := 10;
+                Y : Integer := 20;
+                Result : Integer;
+            begin
+                Result := X + Y;
+            end Test;
         "#;
 
-        let program = compile_cpp_to_program(source)
-            .expect("C++ header_main.h + recursion debe compilar");
+        let mut lexer = AdaLexer::new(source);
+        let (tokens, lines) = lexer.tokenize();
+        let mut parser = AdaParser::new(tokens, lines);
+        let unit = parser.parse_compilation_unit()
+            .expect("Ada con variables debe parsear");
 
-        assert!(program.functions.len() >= 2);
+        let mut converter = AdaToIR::new();
+        let program = converter.convert(&unit)
+            .expect("Ada con variables debe convertir a IR");
+
+        assert!(program.functions.len() >= 1);
     }
 
     // ================================================================
@@ -261,40 +271,16 @@ mod tests {
     }
 
     #[test]
-    fn test_cpp_symbol_registry_connected() {
-        use crate::frontend::cpp::cpp_stdlib::is_known_cpp_symbol;
-
-        // iostream symbols
-        assert!(is_known_cpp_symbol("cout"), "cout must be a known C++ symbol");
-        assert!(is_known_cpp_symbol("cin"), "cin must be known");
-        assert!(is_known_cpp_symbol("cerr"), "cerr must be known");
-        assert!(is_known_cpp_symbol("endl"), "endl must be known");
-
-        // vector symbols
-        assert!(is_known_cpp_symbol("vector"), "vector must be known");
-        assert!(is_known_cpp_symbol("push_back"), "push_back must be known");
-
-        // string symbols
-        assert!(is_known_cpp_symbol("string"), "string must be known");
-
-        // map symbols
-        assert!(is_known_cpp_symbol("map"), "map must be known");
-
-        // memory symbols
-        assert!(is_known_cpp_symbol("unique_ptr"), "unique_ptr must be known");
-        assert!(is_known_cpp_symbol("shared_ptr"), "shared_ptr must be known");
-        assert!(is_known_cpp_symbol("make_unique"), "make_unique must be known");
-
-        // algorithm symbols
-        assert!(is_known_cpp_symbol("sort"), "sort must be known");
-        assert!(is_known_cpp_symbol("find"), "find must be known");
-
-        // exception symbols
-        assert!(is_known_cpp_symbol("exception"), "exception must be known");
-        assert!(is_known_cpp_symbol("runtime_error"), "runtime_error must be known");
-
-        // Unknown → false
-        assert!(!is_known_cpp_symbol("nonexistent_symbol_xyz"));
+    fn test_ada_symbol_registry_connected() {
+        // Ada standard library symbols will be recognized
+        // For now, verify the Ada frontend modules are accessible
+        use crate::frontend::ada::ada_lexer::AdaLexer;
+        use crate::frontend::ada::ada_parser::AdaParser;
+        
+        let source = "procedure Test is begin null; end Test;";
+        let mut lexer = AdaLexer::new(source);
+        let (tokens, _) = lexer.tokenize();
+        assert!(tokens.len() > 0, "Ada lexer must produce tokens");
     }
 
     // ================================================================
@@ -343,25 +329,34 @@ mod tests {
     }
 
     #[test]
-    fn test_no_linker_all_cpp_headers_internal() {
-        use crate::frontend::cpp::cpp_stdlib::get_cpp_header;
+    fn test_ada_frontend_complete() {
+        // Verify Ada frontend pipeline is complete
+        use crate::frontend::ada::ada_lexer::AdaLexer;
+        use crate::frontend::ada::ada_parser::AdaParser;
+        use crate::frontend::ada::ada_to_ir::AdaToIR;
 
-        // Every standard C++ header must resolve
-        let standard_cpp_headers = [
-            "header_main.h",
-            "iostream", "string", "vector", "map", "memory",
-            "algorithm", "functional", "utility", "chrono",
-            "thread", "mutex", "atomic",
-            "cstdio", "cstdlib", "cstring", "cmath",
-        ];
+        let source = r#"
+            function Factorial(N : Integer) return Integer is
+            begin
+                if N <= 1 then
+                    return 1;
+                else
+                    return N * Factorial(N - 1);
+                end if;
+            end Factorial;
+        "#;
 
-        for header in &standard_cpp_headers {
-            assert!(
-                get_cpp_header(header).is_some(),
-                "C++ header <{}> must be resolved internally — NO linker, NO libstdc++",
-                header
-            );
-        }
+        let mut lexer = AdaLexer::new(source);
+        let (tokens, lines) = lexer.tokenize();
+        let mut parser = AdaParser::new(tokens, lines);
+        let unit = parser.parse_compilation_unit()
+            .expect("Ada function debe parsear");
+
+        let mut converter = AdaToIR::new();
+        let program = converter.convert(&unit)
+            .expect("Ada function debe convertir a IR");
+
+        assert!(program.functions.len() >= 1, "Debe tener al menos 1 función");
     }
 
     // ================================================================
@@ -436,21 +431,39 @@ mod tests {
     }
 
     #[test]
-    fn test_header_main_cpp_content_complete() {
-        use crate::frontend::cpp::cpp_stdlib::get_cpp_header;
+    fn test_ada_c_interop_ready() {
+        // Verify Ada and C frontends can coexist
+        use crate::frontend::c::c_to_ir::compile_c_to_program;
+        use crate::frontend::ada::ada_lexer::AdaLexer;
+        use crate::frontend::ada::ada_parser::AdaParser;
+        use crate::frontend::ada::ada_to_ir::AdaToIR;
 
-        let header = get_cpp_header("header_main.h")
-            .expect("C++ header_main.h must exist");
+        // C code
+        let c_source = r#"
+            int add(int a, int b) { return a + b; }
+            int main() { return add(1, 2); }
+        "#;
+        let c_program = compile_c_to_program(c_source)
+            .expect("C debe compilar");
+        assert!(c_program.functions.len() >= 2);
 
-        // Verify C declarations available in C++ mode
-        assert!(header.contains("printf"), "C++ header_main.h must have printf");
-        assert!(header.contains("malloc"), "C++ header_main.h must have malloc");
-        assert!(header.contains("strlen"), "C++ header_main.h must have strlen");
-        assert!(header.contains("sin"), "C++ header_main.h must have sin");
-
-        // Verify STL recognition comment
-        assert!(header.contains("STL"), "Must mention STL type recognition");
-        assert!(header.contains("TREE SHAKING"), "Must mention tree shaking");
+        // Ada code
+        let ada_source = r#"
+            procedure Add_Test is
+                X : Integer := 10;
+            begin
+                X := X + 5;
+            end Add_Test;
+        "#;
+        let mut lexer = AdaLexer::new(ada_source);
+        let (tokens, lines) = lexer.tokenize();
+        let mut parser = AdaParser::new(tokens, lines);
+        let unit = parser.parse_compilation_unit()
+            .expect("Ada debe parsear");
+        let mut converter = AdaToIR::new();
+        let ada_program = converter.convert(&unit)
+            .expect("Ada debe convertir a IR");
+        assert!(ada_program.functions.len() >= 1);
     }
 
     // ================================================================

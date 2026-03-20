@@ -72,50 +72,79 @@ mod tests {
     canon_c_test!(test_canon_c99_18_expresiones, "18_expresiones_complejas.c");
 
     // ================================================================
-    // C++98 Canon Tests — All 15 files
+    // Ada Canon Tests — Basic Ada programs
+    // ================================================================
+    // UADead-BIB v1.0: Ada 83/95/2012 support
+    // Sin GNAT. Sin GCC. Solo UADead-BIB.
     // ================================================================
 
-    macro_rules! canon_cpp_test {
-        ($name:ident, $file:expr) => {
-            #[test]
-            fn $name() {
-                let path = canon_cpp_path($file);
-                if !Path::new(&path).exists() {
-                    eprintln!("SKIP: {} not found", path);
-                    return;
-                }
-                let source = std::fs::read_to_string(&path)
-                    .unwrap_or_else(|e| panic!("Cannot read {}: {}", path, e));
-                let result = crate::frontend::cpp::cpp_to_ir::compile_cpp_to_program(&source);
-                assert!(
-                    result.is_ok(),
-                    "Canon C++98 {} failed: {}",
-                    $file,
-                    result.unwrap_err()
-                );
-                let prog = result.unwrap();
-                assert!(
-                    prog.functions.len() >= 1,
-                    "Canon {} must have at least main()",
-                    $file
-                );
-            }
-        };
+    #[test]
+    fn test_canon_ada_procedure() {
+        use crate::frontend::ada::ada_lexer::AdaLexer;
+        use crate::frontend::ada::ada_parser::AdaParser;
+        use crate::frontend::ada::ada_to_ir::AdaToIR;
+
+        let source = r#"
+            procedure Hello is
+            begin
+                null;
+            end Hello;
+        "#;
+
+        let mut lexer = AdaLexer::new(source);
+        let (tokens, lines) = lexer.tokenize();
+        let mut parser = AdaParser::new(tokens, lines);
+        let unit = parser.parse_compilation_unit().expect("Ada procedure debe parsear");
+        let mut converter = AdaToIR::new();
+        let prog = converter.convert(&unit).expect("Ada debe convertir a IR");
+        assert!(prog.functions.len() >= 1);
     }
 
-    canon_cpp_test!(test_canon_cpp98_01_clases, "01_clases_basicas.cpp");
-    canon_cpp_test!(test_canon_cpp98_02_herencia, "02_herencia.cpp");
-    canon_cpp_test!(test_canon_cpp98_03_virtual, "03_virtual_polimorfismo.cpp");
-    canon_cpp_test!(test_canon_cpp98_04_templates_fn, "04_templates_funcion.cpp");
-    canon_cpp_test!(test_canon_cpp98_05_templates_cls, "05_templates_clase.cpp");
-    canon_cpp_test!(test_canon_cpp98_06_namespaces, "06_namespaces.cpp");
-    canon_cpp_test!(test_canon_cpp98_07_operator, "07_operator_overload.cpp");
-    canon_cpp_test!(test_canon_cpp98_08_referencias, "08_referencias.cpp");
-    canon_cpp_test!(test_canon_cpp98_09_const, "09_const_correctness.cpp");
-    canon_cpp_test!(test_canon_cpp98_10_encapsulamiento, "10_encapsulamiento.cpp");
-    canon_cpp_test!(test_canon_cpp98_11_constructores, "11_constructores_avanzados.cpp");
-    canon_cpp_test!(test_canon_cpp98_12_static, "12_static_members.cpp");
-    canon_cpp_test!(test_canon_cpp98_13_punteros_obj, "13_punteros_objetos.cpp");
-    canon_cpp_test!(test_canon_cpp98_14_enum_class, "14_enum_class.cpp");
-    canon_cpp_test!(test_canon_cpp98_15_stl, "15_stl_basico.cpp");
+    #[test]
+    fn test_canon_ada_function() {
+        use crate::frontend::ada::ada_lexer::AdaLexer;
+        use crate::frontend::ada::ada_parser::AdaParser;
+        use crate::frontend::ada::ada_to_ir::AdaToIR;
+
+        let source = r#"
+            function Add(A, B : Integer) return Integer is
+            begin
+                return A + B;
+            end Add;
+        "#;
+
+        let mut lexer = AdaLexer::new(source);
+        let (tokens, lines) = lexer.tokenize();
+        let mut parser = AdaParser::new(tokens, lines);
+        let unit = parser.parse_compilation_unit().expect("Ada function debe parsear");
+        let mut converter = AdaToIR::new();
+        let prog = converter.convert(&unit).expect("Ada debe convertir a IR");
+        assert!(prog.functions.len() >= 1);
+    }
+
+    #[test]
+    fn test_canon_ada_control_flow() {
+        use crate::frontend::ada::ada_lexer::AdaLexer;
+        use crate::frontend::ada::ada_parser::AdaParser;
+        use crate::frontend::ada::ada_to_ir::AdaToIR;
+
+        let source = r#"
+            function Max(A, B : Integer) return Integer is
+            begin
+                if A > B then
+                    return A;
+                else
+                    return B;
+                end if;
+            end Max;
+        "#;
+
+        let mut lexer = AdaLexer::new(source);
+        let (tokens, lines) = lexer.tokenize();
+        let mut parser = AdaParser::new(tokens, lines);
+        let unit = parser.parse_compilation_unit().expect("Ada if/else debe parsear");
+        let mut converter = AdaToIR::new();
+        let prog = converter.convert(&unit).expect("Ada debe convertir a IR");
+        assert!(prog.functions.len() >= 1);
+    }
 }

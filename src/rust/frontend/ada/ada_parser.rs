@@ -872,11 +872,18 @@ impl AdaParser {
                                 args: Vec::new(),
                             })
                         }
+                        AdaExpr::FieldAccess { object, field } => {
+                            // Field access as procedure call: Pkg.Proc
+                            Ok(AdaStmt::ProcedureCall {
+                                name: field,
+                                args: Vec::new(),
+                            })
+                        }
                         other => {
-                            // Expression as procedure call (field access calls, etc.)
-                            Ok(AdaStmt::Assign {
-                                target: AdaExpr::Null,
-                                value: other,
+                            // Expression statement (side-effect expression)
+                            Ok(AdaStmt::ProcedureCall {
+                                name: format!("{:?}", other),
+                                args: Vec::new(),
                             })
                         }
                     }

@@ -26,8 +26,19 @@ mod tests {
         Ok((pe, code.len(), data.len(), num_funcs))
     }
 
-    fn compile_cpp_to_pe(source: &str) -> Result<(Vec<u8>, usize, usize, usize), String> {
-        let program = crate::frontend::cpp::cpp_to_ir::compile_cpp_to_program(source)?;
+    /// Full pipeline for Ada: source → parse → IR → ISA → PE bytes
+    fn compile_ada_to_pe(source: &str) -> Result<(Vec<u8>, usize, usize, usize), String> {
+        use crate::frontend::ada::ada_lexer::AdaLexer;
+        use crate::frontend::ada::ada_parser::AdaParser;
+        use crate::frontend::ada::ada_to_ir::AdaToIR;
+        
+        let mut lexer = AdaLexer::new(source);
+        let (tokens, lines) = lexer.tokenize();
+        let mut parser = AdaParser::new(tokens, lines);
+        let unit = parser.parse_compilation_unit()?;
+        let mut converter = AdaToIR::new();
+        let program = converter.convert(&unit)?;
+        
         let num_funcs = program.functions.len();
         let mut compiler =
             crate::isa::isa_compiler::IsaCompiler::new(crate::isa::isa_compiler::Target::Windows);

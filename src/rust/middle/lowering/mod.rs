@@ -1,14 +1,13 @@
 // ============================================================
-// ADead-BIB AST → IR Lowering
+// UADead-BIB AST → IR Lowering
 // ============================================================
 // Converts frontend AST to middle-end IR
+// Ada + C only — No C++
 // ============================================================
 
 mod c_lower;
-mod cpp_lower;
 
 pub use c_lower::lower_c_to_ir;
-pub use cpp_lower::lower_cpp_to_ir;
 
 use crate::frontend::ast::Program;
 use crate::middle::ir::Module;
