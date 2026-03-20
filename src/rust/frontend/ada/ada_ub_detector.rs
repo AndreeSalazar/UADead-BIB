@@ -1,33 +1,86 @@
 // ============================================================
-// Ada UB Detector — Strict Mode (UADead-BIB)
+// Ada UB Detector — ULTRA STRICT MODE (UADead-BIB v3.0)
 // ============================================================
-// Ada es un lenguaje diseñado para ELIMINAR UB, no tolerarlo.
-// Este detector es MÁS ESTRICTO que el detector C.
 //
-// Filosofía Ada:
-//   - NO hay mut implícito — todo es explícito
-//   - NO hay UB silencioso — todo error es detectado
-//   - NO hay ambigüedad — tipos fuertes, rangos verificados
-//   - Constraint_Error en runtime si pasa algo malo
+// ██╗   ██╗ █████╗ ██████╗ ███████╗ █████╗ ██████╗
+// ██║   ██║██╔══██╗██╔══██╗██╔════╝██╔══██╗██╔══██╗
+// ██║   ██║███████║██║  ██║█████╗  ███████║██║  ██║
+// ██║   ██║██╔══██║██║  ██║██╔══╝  ██╔══██║██║  ██║
+// ╚██████╔╝██║  ██║██████╔╝███████╗██║  ██║██████╔╝
+//  ╚═════╝ ╚═╝  ╚═╝╚═════╝ ╚══════╝╚═╝  ╚═╝╚═════╝
 //
-// Detecta:
-//   1. RangeViolation      — valor fuera de rango declarado
-//   2. ConstraintError     — violación de constraint
-//   3. AccessCheck         — null pointer dereference
-//   4. IndexCheck          — array index out of bounds
-//   5. OverflowCheck       — integer overflow
-//   6. DivisionCheck       — division by zero
-//   7. DiscriminantCheck   — discriminant mismatch
-//   8. TagCheck            — tagged type mismatch
-//   9. AccessibilityCheck  — dangling access
-//  10. StorageCheck        — storage exhausted
-//  11. ProgramError        — erroneous execution
-//  12. UninitializedAccess — reading uninitialized variable
-//  13. AliasViolation      — aliasing rules violation
-//  14. ElaborationCheck    — elaboration order error
-//  15. AssertionError      — Pre/Post contract violation
+// ¿QUÉ ES ESTO?
+// ==============
+// UADead-BIB NO COMPILA CÓDIGO CON UNDEFINED BEHAVIOR.
+// UB NO EXISTE en UADead-BIB. Punto final.
 //
-// Sin GNAT. Sin runtime externo. Solo UADead-BIB. 💀🦈
+// A diferencia de GCC/LLVM que permiten UB y "optimizan" sobre él,
+// UADead-BIB RECHAZA cualquier programa que contenga UB.
+//
+// Ada fue diseñado para ELIMINAR UB, no tolerarlo.
+// Este detector es MÁS ESTRICTO que cualquier compilador Ada existente.
+//
+// FILOSOFÍA UADead-BIB:
+//   💀 UB = Compilation REFUSED. No exceptions.
+//   💀 NO hay "implementation defined" — todo es determinístico
+//   💀 NO hay mut implícito — todo es explícito
+//   💀 NO hay UB silencioso — todo error es detectado EN COMPILACIÓN
+//   💀 NO hay ambigüedad — tipos fuertes, rangos verificados
+//   💀 Constraint_Error se detecta ANTES de runtime
+//   💀 Todo acceso a memoria es verificado estáticamente
+//   💀 Zero tolerance — si PUEDE haber UB, NO compila
+//
+// CHECKS (30 tipos de violación):
+//   ── Range & Constraint ──
+//    1. RangeViolation          — valor fuera de rango declarado
+//    2. ConstraintError         — violación de constraint
+//    3. SubtypeViolation        — violación de subtipo
+//   ── Access (Pointer) ──
+//    4. NullAccessDereference   — null pointer dereference
+//    5. DanglingAccess          — dangling access type
+//    6. AccessibilityViolation  — accessibility level error
+//   ── Array ──
+//    7. IndexOutOfBounds        — array index fuera de límites
+//    8. SliceError              — slice inválido
+//   ── Arithmetic ──
+//    9. IntegerOverflow         — desbordamiento entero
+//   10. IntegerUnderflow        — desbordamiento negativo
+//   11. DivisionByZero          — división por cero
+//   ── Type Safety ──
+//   12. TypeMismatch            — tipos incompatibles
+//   13. DiscriminantMismatch    — discriminante incorrecto
+//   14. TagCheckFailure         — falla de tag check
+//   15. InvalidConversion       — conversión inválida
+//   ── Initialization ──
+//   16. UninitializedVariable   — variable sin inicializar
+//   17. PartialInitialization   — record parcialmente inicializado
+//   ── Aliasing ──
+//   18. AliasViolation          — violación de aliasing estricto
+//   19. OverlappingParameters   — parámetros superpuestos
+//   ── Contracts (Ada 2012) ──
+//   20. PreconditionViolation   — Pre => falló
+//   21. PostconditionViolation  — Post => falló
+//   22. InvariantViolation      — Type_Invariant falló
+//   23. AssertionFailure        — assert falló
+//   ── Elaboration ──
+//   24. ElaborationError        — error de elaboración
+//   25. CircularElaboration     — dependencia circular
+//   ── Storage ──
+//   26. StorageError            — memoria insuficiente
+//   27. StackOverflow           — desbordamiento de pila
+//   ── Tasking ──
+//   28. DeadlockPotential       — potencial deadlock
+//   29. RaceCondition           — condición de carrera
+//   ── Mutability ──
+//   30. ConstantModification    — modificación de constante
+//   31. ImplicitMutation        — mutación implícita
+//   32. InOutWithoutModification — parámetro in out no usado
+//   33. UnreachableCode         — código inalcanzable
+//   34. MissingReturn           — función sin return
+//   35. InfiniteLoop            — bucle infinito potencial
+//
+// Sin GNAT. Sin GCC. Sin LLVM. Sin runtime externo.
+// Solo UADead-BIB. 💀🦈🇵🇪
 // ============================================================
 
 use crate::frontend::ada::ada_ast::*;
@@ -113,6 +166,16 @@ pub enum AdaViolationKind {
     ImplicitMutation { variable: String },
     ConstantModification { constant: String },
     InOutWithoutModification { parameter: String },
+
+    // ── Code Quality (UADead-BIB ultra strict) ──
+    UnreachableCode { after: String },
+    MissingReturn { function: String },
+    InfiniteLoopPotential { location: String },
+    UnusedVariable { variable: String },
+    ShadowedVariable { variable: String, outer_scope: String },
+    EmptyBody { construct: String },
+    MissingOthersInCase { location: String },
+    NarrowingConversion { from: String, to: String },
 }
 
 /// A single violation report
@@ -282,6 +345,8 @@ impl AdaUBDetector {
         body: &[AdaStmt],
         aspects: &[AdaAspect],
     ) {
+        let mut used_vars: HashSet<String> = HashSet::new();
+
         // Register parameters
         for param in params {
             self.initialized.insert(param.name.clone());
@@ -290,6 +355,24 @@ impl AdaUBDetector {
             // Check In parameters are not modified
             if param.mode == AdaParamMode::In {
                 self.constants.insert(param.name.clone());
+            }
+
+            // Check for overlapping parameters (aliasing)
+            for other in params {
+                if param.name != other.name
+                    && param.mode != AdaParamMode::In
+                    && other.mode != AdaParamMode::In
+                    && type_to_string(&param.param_type) == type_to_string(&other.param_type)
+                {
+                    self.add_violation(AdaViolation::new(
+                        AdaViolationKind::OverlappingParameters {
+                            param1: param.name.clone(),
+                            param2: other.name.clone(),
+                        },
+                        AdaViolationSeverity::Warning,
+                        self.current_line,
+                    ).with_suggestion("Ensure aliased out/in out parameters don't reference same object"));
+                }
             }
         }
 
@@ -311,9 +394,105 @@ impl AdaUBDetector {
             }
         }
 
+        // Check for empty body
+        if body.is_empty() {
+            self.add_violation(AdaViolation::new(
+                AdaViolationKind::EmptyBody { construct: format!("subprogram '{}'", name) },
+                AdaViolationSeverity::Warning,
+                self.current_line,
+            ).with_suggestion("Add 'null;' if intentionally empty"));
+        }
+
         // Analyze body
+        let mut found_return = false;
+        let mut found_unreachable = false;
         for stmt in body {
+            if found_return && !found_unreachable {
+                found_unreachable = true;
+                self.add_violation(AdaViolation::new(
+                    AdaViolationKind::UnreachableCode { after: "return statement".to_string() },
+                    AdaViolationSeverity::Error,
+                    self.current_line,
+                ));
+            }
+            if matches!(stmt, AdaStmt::Return(_)) {
+                found_return = true;
+            }
             self.analyze_statement(stmt);
+            self.collect_used_vars(stmt, &mut used_vars);
+        }
+
+        // Check unused declared variables
+        for decl in decls {
+            if let AdaDecl::VarDecl { name: var_name, .. } = decl {
+                if !used_vars.contains(var_name) {
+                    self.add_violation(AdaViolation::new(
+                        AdaViolationKind::UnusedVariable { variable: var_name.clone() },
+                        AdaViolationSeverity::Warning,
+                        self.current_line,
+                    ).with_suggestion(&format!("Remove unused variable '{}' or prefix with '_'", var_name)));
+                }
+            }
+        }
+    }
+
+    fn collect_used_vars(&self, stmt: &AdaStmt, used: &mut HashSet<String>) {
+        match stmt {
+            AdaStmt::Assign { target, value } => {
+                self.collect_expr_vars(target, used);
+                self.collect_expr_vars(value, used);
+            }
+            AdaStmt::If { condition, then_body, elsif_parts, else_body } => {
+                self.collect_expr_vars(condition, used);
+                for s in then_body { self.collect_used_vars(s, used); }
+                for (c, stmts) in elsif_parts {
+                    self.collect_expr_vars(c, used);
+                    for s in stmts { self.collect_used_vars(s, used); }
+                }
+                if let Some(eb) = else_body {
+                    for s in eb { self.collect_used_vars(s, used); }
+                }
+            }
+            AdaStmt::WhileLoop { condition, body } => {
+                self.collect_expr_vars(condition, used);
+                for s in body { self.collect_used_vars(s, used); }
+            }
+            AdaStmt::ForLoop { body, .. } => {
+                for s in body { self.collect_used_vars(s, used); }
+            }
+            AdaStmt::ProcedureCall { args, .. } => {
+                for a in args { self.collect_expr_vars(a, used); }
+            }
+            AdaStmt::Return(Some(e)) => { self.collect_expr_vars(e, used); }
+            _ => {}
+        }
+    }
+
+    fn collect_expr_vars(&self, expr: &AdaExpr, used: &mut HashSet<String>) {
+        match expr {
+            AdaExpr::Identifier(name) => { used.insert(name.clone()); }
+            AdaExpr::BinaryOp { left, right, .. } => {
+                self.collect_expr_vars(left, used);
+                self.collect_expr_vars(right, used);
+            }
+            AdaExpr::Comparison { left, right, .. } => {
+                self.collect_expr_vars(left, used);
+                self.collect_expr_vars(right, used);
+            }
+            AdaExpr::LogicalOp { left, right, .. } => {
+                self.collect_expr_vars(left, used);
+                self.collect_expr_vars(right, used);
+            }
+            AdaExpr::UnaryOp { expr, .. } => { self.collect_expr_vars(expr, used); }
+            AdaExpr::Call { args, .. } => {
+                for a in args { self.collect_expr_vars(a, used); }
+            }
+            AdaExpr::Index { object, index } => {
+                self.collect_expr_vars(object, used);
+                self.collect_expr_vars(index, used);
+            }
+            AdaExpr::FieldAccess { object, .. } => { self.collect_expr_vars(object, used); }
+            _ => {}
         }
     }
 

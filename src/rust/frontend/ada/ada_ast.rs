@@ -65,6 +65,55 @@ pub enum AdaType {
         element_type: Box<AdaType>,
     },
 
+    /// Multidimensional array: array (I1, I2, ...) of T
+    MultiDimArray {
+        index_types: Vec<AdaType>,
+        element_type: Box<AdaType>,
+        is_unconstrained: bool,
+    },
+
+    /// Constrained array instance: Array_Type(1..10)
+    ConstrainedArray {
+        base_type: Box<AdaType>,
+        constraints: Vec<(AdaExpr, AdaExpr)>,
+    },
+
+    /// Discriminated record
+    DiscriminatedRecord {
+        discriminants: Vec<AdaRecordField>,
+        fields: Vec<AdaRecordField>,
+    },
+
+    /// Variant record (with case)
+    VariantRecord {
+        discriminant: std::string::String,
+        variants: Vec<AdaVariant>,
+        common_fields: Vec<AdaRecordField>,
+    },
+
+    /// Generic formal type
+    GenericType {
+        name: std::string::String,
+        kind: GenericTypeKind,
+    },
+
+    /// Interface type (Ada 2005)
+    Interface {
+        parents: Vec<std::string::String>,
+    },
+
+    /// Abstract type
+    AbstractType(Box<AdaType>),
+
+    /// Limited type
+    LimitedType(Box<AdaType>),
+
+    /// Private type
+    PrivateType {
+        is_tagged: bool,
+        is_limited: bool,
+    },
+
     /// Record type (defined inline)
     Record(Vec<AdaRecordField>),
 
@@ -93,6 +142,36 @@ pub struct AdaRecordField {
     pub name: std::string::String,
     pub field_type: AdaType,
     pub default_value: Option<AdaExpr>,
+}
+
+/// Variant for variant records
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdaVariant {
+    pub choices: Vec<AdaExpr>,
+    pub fields: Vec<AdaRecordField>,
+}
+
+/// Generic type kind
+#[derive(Debug, Clone, PartialEq)]
+pub enum GenericTypeKind {
+    /// type T is private
+    Private,
+    /// type T is limited private
+    LimitedPrivate,
+    /// type T is tagged private
+    TaggedPrivate,
+    /// type T is (<>)
+    Discrete,
+    /// type T is range <>
+    Integer,
+    /// type T is digits <>
+    Float,
+    /// type T is delta <>
+    Fixed,
+    /// type T is array (Index) of Element
+    Array,
+    /// type T is access S
+    Access,
 }
 
 /// Ada expression
@@ -237,6 +316,35 @@ pub enum AdaExpr {
         type_name: std::string::String,
         expr: Box<AdaExpr>,
     },
+
+    /// Quantified expression (Ada 2012): (for all I in Range => Predicate)
+    QuantifiedExpr {
+        quantifier: AdaQuantifier,
+        var: std::string::String,
+        range_low: Box<AdaExpr>,
+        range_high: Box<AdaExpr>,
+        predicate: Box<AdaExpr>,
+    },
+
+    /// Conditional expression (Ada 2012): (if Cond then Expr1 else Expr2)
+    IfExpr {
+        condition: Box<AdaExpr>,
+        then_expr: Box<AdaExpr>,
+        else_expr: Box<AdaExpr>,
+    },
+
+    /// Case expression (Ada 2012): (case X is when 1 => A, when 2 => B, ...)
+    CaseExpr {
+        selector: Box<AdaExpr>,
+        alternatives: Vec<(Vec<AdaChoice>, AdaExpr)>,
+    },
+}
+
+/// Ada 2012 quantifier
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AdaQuantifier {
+    ForAll,
+    ForSome,
 }
 
 /// Wrapper for f64 that implements PartialEq
@@ -383,6 +491,80 @@ pub enum AdaStmt {
         name: std::string::String,
         args: Vec<AdaExpr>,
     },
+
+    /// Block with exception handler
+    BlockWithHandler {
+        declarations: Vec<AdaDecl>,
+        body: Vec<AdaStmt>,
+        handlers: Vec<AdaExceptionHandler>,
+    },
+
+    /// Goto statement
+    Goto {
+        label: std::string::String,
+    },
+
+    /// Label declaration
+    Label {
+        name: std::string::String,
+    },
+
+    /// Delay statement (tasking)
+    Delay {
+        duration: AdaExpr,
+        is_until: bool,
+    },
+
+    /// Accept statement (tasking)
+    Accept {
+        entry_name: std::string::String,
+        params: Vec<AdaParam>,
+        body: Vec<AdaStmt>,
+    },
+
+    /// Select statement (tasking)
+    Select {
+        alternatives: Vec<AdaSelectAlternative>,
+    },
+
+    /// Requeue statement (tasking)
+    Requeue {
+        entry_name: std::string::String,
+        with_abort: bool,
+    },
+
+    /// Abort statement (tasking)
+    Abort {
+        task_names: Vec<std::string::String>,
+    },
+}
+
+/// Exception handler
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdaExceptionHandler {
+    pub exceptions: Vec<std::string::String>,
+    pub choice_param: Option<std::string::String>,
+    pub body: Vec<AdaStmt>,
+}
+
+/// Select alternative for select statement
+#[derive(Debug, Clone, PartialEq)]
+pub enum AdaSelectAlternative {
+    Accept {
+        guard: Option<AdaExpr>,
+        entry_name: std::string::String,
+        params: Vec<AdaParam>,
+        body: Vec<AdaStmt>,
+    },
+    Delay {
+        guard: Option<AdaExpr>,
+        duration: AdaExpr,
+        body: Vec<AdaStmt>,
+    },
+    Terminate,
+    Else {
+        body: Vec<AdaStmt>,
+    },
 }
 
 /// Case alternative (when)
@@ -452,6 +634,51 @@ pub enum AdaDecl {
         name: std::string::String,
         args: Vec<AdaExpr>,
     },
+
+    /// Exception declaration: E : exception;
+    ExceptionDecl {
+        name: std::string::String,
+    },
+
+    /// Representation clause: for T'Size use 8;
+    RepresentationClause {
+        target: std::string::String,
+        attribute: std::string::String,
+        value: AdaExpr,
+    },
+
+    /// Record representation clause
+    RecordRepClause {
+        target: std::string::String,
+        fields: Vec<(std::string::String, AdaExpr, AdaExpr)>,
+    },
+
+    /// Entry declaration (in task/protected type)
+    EntryDecl {
+        name: std::string::String,
+        params: Vec<AdaParam>,
+        family_index: Option<AdaType>,
+    },
+
+    /// Generic formal parameter: type T is private
+    GenericFormalType {
+        name: std::string::String,
+        kind: GenericTypeKind,
+    },
+
+    /// Generic formal subprogram: with function F(...) return T
+    GenericFormalSubprogram {
+        name: std::string::String,
+        params: Vec<AdaParam>,
+        return_type: Option<AdaType>,
+    },
+
+    /// Generic formal object: X : in T
+    GenericFormalObject {
+        name: std::string::String,
+        mode: AdaParamMode,
+        obj_type: AdaType,
+    },
 }
 
 /// Top-level Ada declarations (compilation unit level)
@@ -504,6 +731,85 @@ pub enum AdaTopLevel {
     Pragma {
         name: std::string::String,
         args: Vec<AdaExpr>,
+    },
+
+    /// Generic package specification
+    GenericPackageSpec {
+        formal_params: Vec<AdaDecl>,
+        name: std::string::String,
+        declarations: Vec<AdaDecl>,
+        private_decls: Vec<AdaDecl>,
+    },
+
+    /// Generic package body
+    GenericPackageBody {
+        name: std::string::String,
+        declarations: Vec<AdaDecl>,
+        body: Option<Vec<AdaStmt>>,
+    },
+
+    /// Generic subprogram (procedure or function)
+    GenericSubprogram {
+        formal_params: Vec<AdaDecl>,
+        name: std::string::String,
+        params: Vec<AdaParam>,
+        return_type: Option<AdaType>,
+        declarations: Vec<AdaDecl>,
+        body: Vec<AdaStmt>,
+        aspects: Vec<AdaAspect>,
+    },
+
+    /// Generic instantiation: package P is new Generic_Pkg(args)
+    GenericInstantiation {
+        kind: std::string::String,
+        name: std::string::String,
+        generic_name: std::string::String,
+        actuals: Vec<AdaExpr>,
+    },
+
+    /// Task type definition
+    TaskTypeDef {
+        name: std::string::String,
+        entries: Vec<AdaDecl>,
+        body: Option<Vec<AdaStmt>>,
+        declarations: Vec<AdaDecl>,
+    },
+
+    /// Task body
+    TaskBody {
+        name: std::string::String,
+        declarations: Vec<AdaDecl>,
+        body: Vec<AdaStmt>,
+    },
+
+    /// Protected type definition
+    ProtectedTypeDef {
+        name: std::string::String,
+        public_decls: Vec<AdaDecl>,
+        private_decls: Vec<AdaDecl>,
+    },
+
+    /// Protected body
+    ProtectedBody {
+        name: std::string::String,
+        declarations: Vec<AdaDecl>,
+    },
+
+    /// Expression function (Ada 2012): function F(X : T) return T is (Expr);
+    ExpressionFunction {
+        name: std::string::String,
+        params: Vec<AdaParam>,
+        return_type: AdaType,
+        expr: AdaExpr,
+        aspects: Vec<AdaAspect>,
+    },
+
+    /// Subprogram declaration (forward / spec-only)
+    SubprogramDecl {
+        name: std::string::String,
+        params: Vec<AdaParam>,
+        return_type: Option<AdaType>,
+        aspects: Vec<AdaAspect>,
     },
 }
 

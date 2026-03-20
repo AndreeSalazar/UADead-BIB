@@ -136,6 +136,9 @@ impl AdaParser {
             AdaToken::Function => self.parse_function_def(),
             AdaToken::Package => self.parse_package(),
             AdaToken::Pragma => self.parse_pragma_top(),
+            AdaToken::Generic => self.parse_generic(),
+            AdaToken::Task => self.parse_task(),
+            AdaToken::Protected => self.parse_protected(),
             AdaToken::With => {
                 let clause = self.parse_context_clause()?;
                 Ok(clause)
@@ -144,6 +147,7 @@ impl AdaParser {
                 let clause = self.parse_context_clause()?;
                 Ok(clause)
             }
+            AdaToken::For => self.parse_representation_clause_top(),
             other => Err(format!("Unexpected top-level token: {:?}", other)),
         }
     }
@@ -508,23 +512,44 @@ impl AdaParser {
             AdaToken::Array => {
                 self.advance();
                 self.expect(&AdaToken::LParen)?;
-                let index_type = self.parse_type_ref()?;
-                let is_unconstrained = self.eat(&AdaToken::Range);
-                if is_unconstrained {
-                    self.expect(&AdaToken::BoxOp)?;
+                
+                // Parse index types (can be multiple for multidimensional)
+                let mut index_types = Vec::new();
+                let mut is_unconstrained = false;
+                
+                loop {
+                    let idx_type = self.parse_array_index_spec()?;
+                    index_types.push(idx_type.0);
+                    is_unconstrained = is_unconstrained || idx_type.1;
+                    
+                    if !self.eat(&AdaToken::Comma) {
+                        break;
+                    }
                 }
+                
                 self.expect(&AdaToken::RParen)?;
                 self.expect(&AdaToken::Of)?;
                 let element_type = self.parse_type_ref()?;
-                if is_unconstrained {
-                    Ok(AdaType::UnconstrainedArray {
-                        index_type: Box::new(index_type),
-                        element_type: Box::new(element_type),
-                    })
+                
+                // For multidimensional, nest the array types
+                if index_types.len() == 1 {
+                    if is_unconstrained {
+                        Ok(AdaType::UnconstrainedArray {
+                            index_type: Box::new(index_types.remove(0)),
+                            element_type: Box::new(element_type),
+                        })
+                    } else {
+                        Ok(AdaType::Array {
+                            index_type: Box::new(index_types.remove(0)),
+                            element_type: Box::new(element_type),
+                        })
+                    }
                 } else {
-                    Ok(AdaType::Array {
-                        index_type: Box::new(index_type),
+                    // Multidimensional array
+                    Ok(AdaType::MultiDimArray {
+                        index_types,
                         element_type: Box::new(element_type),
+                        is_unconstrained,
                     })
                 }
             }
@@ -593,6 +618,41 @@ impl AdaParser {
             }
         }
         Ok(fields)
+    }
+
+    // ========== Array index spec ==========
+
+    /// Parse array index specification, returns (type, is_unconstrained)
+    fn parse_array_index_spec(&mut self) -> Result<(AdaType, bool), String> {
+        // Could be:
+        // - Type_Name range <>  (unconstrained)
+        // - Type_Name           (constrained by type)
+        // - Low .. High         (anonymous range)
+        
+        // Check for range expression first: expr .. expr
+        if let Ok(low) = self.parse_expression() {
+            if self.eat(&AdaToken::DoubleDot) {
+                let high = self.parse_expression()?;
+                return Ok((AdaType::Range {
+                    base: Box::new(AdaType::Integer),
+                    low: Box::new(low),
+                    high: Box::new(high),
+                }, false));
+            }
+            // It was just a type name parsed as expression
+            if let AdaExpr::Identifier(name) = low {
+                if self.eat(&AdaToken::Range) {
+                    self.expect(&AdaToken::BoxOp)?;
+                    return Ok((AdaType::Named(name), true));
+                }
+                return Ok((AdaType::Named(name), false));
+            }
+        }
+        
+        // Fallback: parse as type reference
+        let type_ref = self.parse_type_ref()?;
+        let is_unconstrained = self.eat(&AdaToken::Range) && self.eat(&AdaToken::BoxOp);
+        Ok((type_ref, is_unconstrained))
     }
 
     // ========== Aspects (Ada 2012) ==========
@@ -699,6 +759,42 @@ impl AdaParser {
                     return_type: Some(ret_type),
                 })
             }
+            AdaToken::Entry => {
+                self.parse_entry_decl()
+            }
+            AdaToken::For => {
+                // Representation clause inside declarations
+                self.advance();
+                let target = self.parse_dotted_name()?;
+                if self.eat(&AdaToken::Apostrophe) {
+                    let attribute = self.expect_identifier()?;
+                    self.expect(&AdaToken::Use)?;
+                    let value = self.parse_expression()?;
+                    self.expect_semicolon()?;
+                    Ok(AdaDecl::RepresentationClause { target, attribute, value })
+                } else if self.eat(&AdaToken::Use) {
+                    if self.eat(&AdaToken::Record) {
+                        // Record representation clause - skip fields
+                        while !matches!(self.current(), AdaToken::End | AdaToken::Eof) {
+                            self.advance();
+                        }
+                        self.expect(&AdaToken::End)?;
+                        self.expect(&AdaToken::Record)?;
+                        self.expect_semicolon()?;
+                        Ok(AdaDecl::RecordRepClause { target, fields: Vec::new() })
+                    } else {
+                        let value = self.parse_expression()?;
+                        self.expect_semicolon()?;
+                        Ok(AdaDecl::RepresentationClause {
+                            target,
+                            attribute: "Value".to_string(),
+                            value,
+                        })
+                    }
+                } else {
+                    Err(format!("Expected ' or use after for {}", target))
+                }
+            }
             other => Err(format!("Unexpected declaration token: {:?}", other)),
         }
     }
@@ -706,6 +802,12 @@ impl AdaParser {
     fn parse_var_or_number_decl(&mut self) -> Result<AdaDecl, String> {
         let name = self.expect_identifier()?;
         self.expect(&AdaToken::Colon)?;
+
+        // Check for exception declaration: E : exception;
+        if self.eat(&AdaToken::Exception) {
+            self.expect_semicolon()?;
+            return Ok(AdaDecl::ExceptionDecl { name });
+        }
 
         let is_constant = self.eat(&AdaToken::Constant);
 
@@ -841,6 +943,106 @@ impl AdaParser {
                 };
                 self.expect_semicolon()?;
                 Ok(AdaStmt::Pragma { name, args })
+            }
+            AdaToken::Accept => {
+                self.advance();
+                let entry_name = self.expect_identifier()?;
+                let params = if self.eat(&AdaToken::LParen) {
+                    let p = self.parse_param_list()?;
+                    self.expect(&AdaToken::RParen)?;
+                    p
+                } else {
+                    Vec::new()
+                };
+                if self.eat(&AdaToken::Do) {
+                    let body = self.parse_stmt_list()?;
+                    self.expect(&AdaToken::End)?;
+                    if let AdaToken::Identifier(_) = self.current() {
+                        self.advance();
+                    }
+                    self.expect_semicolon()?;
+                    Ok(AdaStmt::Accept { entry_name, params, body })
+                } else {
+                    self.expect_semicolon()?;
+                    Ok(AdaStmt::Accept { entry_name, params, body: Vec::new() })
+                }
+            }
+            AdaToken::Delay => {
+                self.advance();
+                let is_until = self.eat(&AdaToken::Until);
+                let duration = self.parse_expression()?;
+                self.expect_semicolon()?;
+                Ok(AdaStmt::Delay { duration, is_until })
+            }
+            AdaToken::Select => {
+                self.advance();
+                // Parse select alternatives
+                let mut alternatives = Vec::new();
+                loop {
+                    if self.eat(&AdaToken::Terminate) {
+                        self.expect_semicolon()?;
+                        alternatives.push(AdaSelectAlternative::Terminate);
+                    } else if matches!(self.current(), AdaToken::Else) {
+                        self.advance();
+                        let body = self.parse_stmt_list()?;
+                        alternatives.push(AdaSelectAlternative::Else { body });
+                    } else if matches!(self.current(), AdaToken::Accept) {
+                        let stmt = self.parse_statement()?;
+                        if let AdaStmt::Accept { entry_name, params, body } = stmt {
+                            alternatives.push(AdaSelectAlternative::Accept {
+                                guard: None,
+                                entry_name,
+                                params,
+                                body,
+                            });
+                        }
+                    } else if matches!(self.current(), AdaToken::Delay) {
+                        let stmt = self.parse_statement()?;
+                        if let AdaStmt::Delay { duration, .. } = stmt {
+                            alternatives.push(AdaSelectAlternative::Delay {
+                                guard: None,
+                                duration,
+                                body: Vec::new(),
+                            });
+                        }
+                    } else {
+                        break;
+                    }
+                    if !self.eat(&AdaToken::Or) {
+                        break;
+                    }
+                }
+                self.expect(&AdaToken::End)?;
+                self.expect(&AdaToken::Select)?;
+                self.expect_semicolon()?;
+                Ok(AdaStmt::Select { alternatives })
+            }
+            AdaToken::Abort => {
+                self.advance();
+                let mut task_names = vec![self.expect_identifier()?];
+                while self.eat(&AdaToken::Comma) {
+                    task_names.push(self.expect_identifier()?);
+                }
+                self.expect_semicolon()?;
+                Ok(AdaStmt::Abort { task_names })
+            }
+            AdaToken::Requeue => {
+                self.advance();
+                let entry_name = self.expect_identifier()?;
+                let with_abort = if self.eat(&AdaToken::With) {
+                    self.expect(&AdaToken::Abort)?;
+                    true
+                } else {
+                    false
+                };
+                self.expect_semicolon()?;
+                Ok(AdaStmt::Requeue { entry_name, with_abort })
+            }
+            AdaToken::Goto => {
+                self.advance();
+                let label = self.expect_identifier()?;
+                self.expect_semicolon()?;
+                Ok(AdaStmt::Goto { label })
             }
             AdaToken::Identifier(_) => {
                 // Could be assignment (X := ...) or procedure call (Proc(...))
@@ -1380,9 +1582,50 @@ impl AdaParser {
             }
             AdaToken::LParen => {
                 self.advance();
+                
+                // Check for quantified expression: (for all I in ... => ...)
+                if matches!(self.current(), AdaToken::For) {
+                    return self.parse_quantified_expr();
+                }
+                
+                // Check for if expression: (if Cond then Expr else Expr)
+                if matches!(self.current(), AdaToken::If) {
+                    return self.parse_if_expr();
+                }
+                
+                // Check for case expression: (case X is when ...)
+                if matches!(self.current(), AdaToken::Case) {
+                    return self.parse_case_expr();
+                }
+                
+                // Check for named aggregate: (Name => Value, ...)
+                if self.is_named_aggregate() {
+                    let args = self.parse_named_aggregate_elements()?;
+                    self.expect(&AdaToken::RParen)?;
+                    return Ok(AdaExpr::NamedAggregate(args));
+                }
+                
                 let first = self.parse_expression()?;
+                
+                // Check if this becomes a named aggregate after first expr
+                if self.eat(&AdaToken::Arrow) {
+                    // Named aggregate starting with identifier
+                    if let AdaExpr::Identifier(name) = first {
+                        let value = self.parse_expression()?;
+                        let mut elements = vec![(name, value)];
+                        while self.eat(&AdaToken::Comma) {
+                            let n = self.expect_identifier()?;
+                            self.expect(&AdaToken::Arrow)?;
+                            let v = self.parse_expression()?;
+                            elements.push((n, v));
+                        }
+                        self.expect(&AdaToken::RParen)?;
+                        return Ok(AdaExpr::NamedAggregate(elements));
+                    }
+                }
+                
                 if self.eat(&AdaToken::Comma) {
-                    // Aggregate: (expr, expr, ...)
+                    // Positional aggregate: (expr, expr, ...)
                     let mut elements = vec![first];
                     elements.push(self.parse_expression()?);
                     while self.eat(&AdaToken::Comma) {
@@ -1431,6 +1674,121 @@ impl AdaParser {
         false
     }
 
+    // ========== Ada 2012 Expressions ==========
+
+    fn parse_quantified_expr(&mut self) -> Result<AdaExpr, String> {
+        // Already inside '(' and current is 'for'
+        self.expect(&AdaToken::For)?;
+        let quantifier = if self.eat(&AdaToken::All) {
+            AdaQuantifier::ForAll
+        } else if self.eat(&AdaToken::Some) {
+            AdaQuantifier::ForSome
+        } else {
+            return Err("Expected 'all' or 'some' after 'for' in quantified expression".to_string());
+        };
+        let var = self.expect_identifier()?;
+        self.expect(&AdaToken::In)?;
+        let range_low = self.parse_expression()?;
+        self.expect(&AdaToken::DoubleDot)?;
+        let range_high = self.parse_expression()?;
+        self.expect(&AdaToken::Arrow)?;
+        let predicate = self.parse_expression()?;
+        self.expect(&AdaToken::RParen)?;
+        Ok(AdaExpr::QuantifiedExpr {
+            quantifier,
+            var,
+            range_low: Box::new(range_low),
+            range_high: Box::new(range_high),
+            predicate: Box::new(predicate),
+        })
+    }
+
+    fn parse_if_expr(&mut self) -> Result<AdaExpr, String> {
+        // Already inside '(' and current is 'if'
+        self.expect(&AdaToken::If)?;
+        let condition = self.parse_expression()?;
+        self.expect(&AdaToken::Then)?;
+        let then_expr = self.parse_expression()?;
+        self.expect(&AdaToken::Else)?;
+        let else_expr = self.parse_expression()?;
+        self.expect(&AdaToken::RParen)?;
+        Ok(AdaExpr::IfExpr {
+            condition: Box::new(condition),
+            then_expr: Box::new(then_expr),
+            else_expr: Box::new(else_expr),
+        })
+    }
+
+    fn parse_case_expr(&mut self) -> Result<AdaExpr, String> {
+        // Already inside '(' and current is 'case'
+        self.expect(&AdaToken::Case)?;
+        let selector = self.parse_expression()?;
+        self.expect(&AdaToken::Is)?;
+        let mut alternatives = Vec::new();
+        while self.eat(&AdaToken::When) {
+            let mut choices = Vec::new();
+            loop {
+                if self.eat(&AdaToken::Others) {
+                    choices.push(AdaChoice::Others);
+                } else {
+                    let expr = self.parse_expression()?;
+                    if self.eat(&AdaToken::DoubleDot) {
+                        let high = self.parse_expression()?;
+                        choices.push(AdaChoice::Range(expr, high));
+                    } else {
+                        choices.push(AdaChoice::Expr(expr));
+                    }
+                }
+                if !self.eat(&AdaToken::Pipe) {
+                    break;
+                }
+            }
+            self.expect(&AdaToken::Arrow)?;
+            let value = self.parse_expression()?;
+            alternatives.push((choices, value));
+            // Comma separates alternatives in case expressions
+            if !self.eat(&AdaToken::Comma) {
+                break;
+            }
+        }
+        self.expect(&AdaToken::RParen)?;
+        Ok(AdaExpr::CaseExpr {
+            selector: Box::new(selector),
+            alternatives,
+        })
+    }
+
+    fn is_named_aggregate(&self) -> bool {
+        // Look ahead: Identifier => ... or others => ...
+        match self.current() {
+            AdaToken::Identifier(_) => {
+                matches!(self.tokens.get(self.pos + 1), Some(AdaToken::Arrow))
+            }
+            AdaToken::Others => {
+                matches!(self.tokens.get(self.pos + 1), Some(AdaToken::Arrow))
+            }
+            _ => false,
+        }
+    }
+
+    fn parse_named_aggregate_elements(&mut self) -> Result<Vec<(String, AdaExpr)>, String> {
+        let mut elements = Vec::new();
+        loop {
+            let name = if self.eat(&AdaToken::Others) {
+                "others".to_string()
+            } else {
+                self.expect_identifier()?
+            };
+            self.expect(&AdaToken::Arrow)?;
+            let value = self.parse_expression()?;
+            elements.push((name, value));
+            if !self.eat(&AdaToken::Comma) {
+                break;
+            }
+        }
+        Ok(elements)
+    }
+
     fn parse_named_args(&mut self) -> Result<Vec<(String, AdaExpr)>, String> {
         let mut args = Vec::new();
         loop {
@@ -1443,5 +1801,540 @@ impl AdaParser {
             }
         }
         Ok(args)
+    }
+
+    // ========== Generic (Ada 83/95) ==========
+
+    fn parse_generic(&mut self) -> Result<AdaTopLevel, String> {
+        self.expect(&AdaToken::Generic)?;
+
+        // Parse generic formal part
+        let mut formal_params = Vec::new();
+        while !matches!(
+            self.current(),
+            AdaToken::Package | AdaToken::Procedure | AdaToken::Function | AdaToken::Eof
+        ) {
+            let formal = self.parse_generic_formal()?;
+            formal_params.push(formal);
+        }
+
+        // Now parse the actual package/subprogram
+        match self.current().clone() {
+            AdaToken::Package => {
+                self.advance();
+                let name = self.parse_dotted_name()?;
+                self.expect(&AdaToken::Is)?;
+
+                if self.eat(&AdaToken::New) {
+                    // Generic instantiation in generic context
+                    let generic_name = self.parse_dotted_name()?;
+                    let actuals = if self.eat(&AdaToken::LParen) {
+                        let a = self.parse_expr_list()?;
+                        self.expect(&AdaToken::RParen)?;
+                        a
+                    } else {
+                        Vec::new()
+                    };
+                    self.expect_semicolon()?;
+                    Ok(AdaTopLevel::GenericInstantiation {
+                        kind: "package".to_string(),
+                        name,
+                        generic_name,
+                        actuals,
+                    })
+                } else {
+                    let mut declarations = Vec::new();
+                    let mut private_decls = Vec::new();
+                    let mut in_private = false;
+
+                    while !matches!(self.current(), AdaToken::End | AdaToken::Eof) {
+                        if self.eat(&AdaToken::Private) {
+                            in_private = true;
+                            continue;
+                        }
+                        let decl = self.parse_declaration()?;
+                        if in_private {
+                            private_decls.push(decl);
+                        } else {
+                            declarations.push(decl);
+                        }
+                    }
+
+                    self.expect(&AdaToken::End)?;
+                    if let AdaToken::Identifier(_) = self.current() {
+                        self.parse_dotted_name()?;
+                    }
+                    self.expect_semicolon()?;
+
+                    Ok(AdaTopLevel::GenericPackageSpec {
+                        formal_params,
+                        name,
+                        declarations,
+                        private_decls,
+                    })
+                }
+            }
+            AdaToken::Procedure => {
+                self.advance();
+                let name = self.expect_identifier()?;
+                let params = if self.eat(&AdaToken::LParen) {
+                    let p = self.parse_param_list()?;
+                    self.expect(&AdaToken::RParen)?;
+                    p
+                } else {
+                    Vec::new()
+                };
+                let aspects = self.parse_aspects()?;
+                self.expect(&AdaToken::Is)?;
+                let declarations = self.parse_declarations()?;
+                self.expect(&AdaToken::Begin)?;
+                let body = self.parse_stmt_list()?;
+                self.expect(&AdaToken::End)?;
+                if let AdaToken::Identifier(_) = self.current() {
+                    self.advance();
+                }
+                self.expect_semicolon()?;
+
+                Ok(AdaTopLevel::GenericSubprogram {
+                    formal_params,
+                    name,
+                    params,
+                    return_type: None,
+                    declarations,
+                    body,
+                    aspects,
+                })
+            }
+            AdaToken::Function => {
+                self.advance();
+                let name = self.expect_identifier()?;
+                let params = if self.eat(&AdaToken::LParen) {
+                    let p = self.parse_param_list()?;
+                    self.expect(&AdaToken::RParen)?;
+                    p
+                } else {
+                    Vec::new()
+                };
+                self.expect(&AdaToken::Return)?;
+                let return_type = self.parse_type_ref()?;
+                let aspects = self.parse_aspects()?;
+                self.expect(&AdaToken::Is)?;
+
+                // Check for expression function: is (expr);
+                if self.eat(&AdaToken::LParen) {
+                    let expr = self.parse_expression()?;
+                    self.expect(&AdaToken::RParen)?;
+                    self.expect_semicolon()?;
+                    return Ok(AdaTopLevel::ExpressionFunction {
+                        name,
+                        params,
+                        return_type,
+                        expr,
+                        aspects,
+                    });
+                }
+
+                let declarations = self.parse_declarations()?;
+                self.expect(&AdaToken::Begin)?;
+                let body = self.parse_stmt_list()?;
+                self.expect(&AdaToken::End)?;
+                if let AdaToken::Identifier(_) = self.current() {
+                    self.advance();
+                }
+                self.expect_semicolon()?;
+
+                Ok(AdaTopLevel::GenericSubprogram {
+                    formal_params,
+                    name,
+                    params,
+                    return_type: Some(return_type),
+                    declarations,
+                    body,
+                    aspects,
+                })
+            }
+            other => Err(format!("Expected package/procedure/function after generic, got {:?}", other)),
+        }
+    }
+
+    fn parse_generic_formal(&mut self) -> Result<AdaDecl, String> {
+        match self.current().clone() {
+            AdaToken::Type => {
+                self.advance();
+                let name = self.expect_identifier()?;
+                self.expect(&AdaToken::Is)?;
+
+                let kind = if self.eat(&AdaToken::Private) {
+                    GenericTypeKind::Private
+                } else if self.eat(&AdaToken::Limited) {
+                    self.expect(&AdaToken::Private)?;
+                    GenericTypeKind::LimitedPrivate
+                } else if self.eat(&AdaToken::Tagged) {
+                    self.expect(&AdaToken::Private)?;
+                    GenericTypeKind::TaggedPrivate
+                } else if self.eat(&AdaToken::LParen) {
+                    // type T is (<>)
+                    self.expect(&AdaToken::BoxOp)?;
+                    self.expect(&AdaToken::RParen)?;
+                    GenericTypeKind::Discrete
+                } else if self.eat(&AdaToken::Range) {
+                    self.expect(&AdaToken::BoxOp)?;
+                    GenericTypeKind::Integer
+                } else if self.eat(&AdaToken::Digits) {
+                    self.expect(&AdaToken::BoxOp)?;
+                    GenericTypeKind::Float
+                } else if self.eat(&AdaToken::Delta) {
+                    self.expect(&AdaToken::BoxOp)?;
+                    GenericTypeKind::Fixed
+                } else if self.eat(&AdaToken::Access) {
+                    let _target = self.parse_type_ref()?;
+                    GenericTypeKind::Access
+                } else {
+                    GenericTypeKind::Private
+                };
+                self.expect_semicolon()?;
+                Ok(AdaDecl::GenericFormalType { name, kind })
+            }
+            AdaToken::With => {
+                self.advance();
+                if self.eat(&AdaToken::Procedure) {
+                    let name = self.expect_identifier()?;
+                    let params = if self.eat(&AdaToken::LParen) {
+                        let p = self.parse_param_list()?;
+                        self.expect(&AdaToken::RParen)?;
+                        p
+                    } else {
+                        Vec::new()
+                    };
+                    self.expect_semicolon()?;
+                    Ok(AdaDecl::GenericFormalSubprogram {
+                        name,
+                        params,
+                        return_type: None,
+                    })
+                } else if self.eat(&AdaToken::Function) {
+                    let name = self.expect_identifier()?;
+                    let params = if self.eat(&AdaToken::LParen) {
+                        let p = self.parse_param_list()?;
+                        self.expect(&AdaToken::RParen)?;
+                        p
+                    } else {
+                        Vec::new()
+                    };
+                    self.expect(&AdaToken::Return)?;
+                    let ret_type = self.parse_type_ref()?;
+                    self.expect_semicolon()?;
+                    Ok(AdaDecl::GenericFormalSubprogram {
+                        name,
+                        params,
+                        return_type: Some(ret_type),
+                    })
+                } else {
+                    Err("Expected procedure or function after 'with' in generic formal".to_string())
+                }
+            }
+            AdaToken::Identifier(_) => {
+                // Generic formal object: X : [in] Type
+                let name = self.expect_identifier()?;
+                self.expect(&AdaToken::Colon)?;
+                let mode = self.parse_param_mode();
+                let obj_type = self.parse_type_ref()?;
+                self.expect_semicolon()?;
+                Ok(AdaDecl::GenericFormalObject { name, mode, obj_type })
+            }
+            other => Err(format!("Unexpected generic formal: {:?}", other)),
+        }
+    }
+
+    // ========== Task (Ada 95) ==========
+
+    fn parse_task(&mut self) -> Result<AdaTopLevel, String> {
+        self.expect(&AdaToken::Task)?;
+
+        if self.eat(&AdaToken::Body) {
+            // task body Name is ... begin ... end Name;
+            let name = self.expect_identifier()?;
+            self.expect(&AdaToken::Is)?;
+            let declarations = self.parse_declarations()?;
+            self.expect(&AdaToken::Begin)?;
+            let body = self.parse_stmt_list()?;
+
+            // Handle exception handler in task body
+            if self.eat(&AdaToken::Exception) {
+                self.parse_exception_handlers()?;
+            }
+
+            self.expect(&AdaToken::End)?;
+            if let AdaToken::Identifier(_) = self.current() {
+                self.advance();
+            }
+            self.expect_semicolon()?;
+
+            Ok(AdaTopLevel::TaskBody {
+                name,
+                declarations,
+                body,
+            })
+        } else if self.eat(&AdaToken::Type) {
+            // task type Name is ... end Name;
+            let name = self.expect_identifier()?;
+            self.expect(&AdaToken::Is)?;
+
+            let mut entries = Vec::new();
+            while !matches!(self.current(), AdaToken::End | AdaToken::Eof) {
+                if matches!(self.current(), AdaToken::Entry) {
+                    entries.push(self.parse_entry_decl()?);
+                } else {
+                    // Skip pragmas etc.
+                    let decl = self.parse_declaration()?;
+                    entries.push(decl);
+                }
+            }
+            self.expect(&AdaToken::End)?;
+            if let AdaToken::Identifier(_) = self.current() {
+                self.advance();
+            }
+            self.expect_semicolon()?;
+
+            Ok(AdaTopLevel::TaskTypeDef {
+                name,
+                entries,
+                body: None,
+                declarations: Vec::new(),
+            })
+        } else {
+            // Single task: task Name is ... end Name;
+            let name = self.expect_identifier()?;
+
+            if self.eat(&AdaToken::Semicolon) {
+                // Task declaration without spec
+                return Ok(AdaTopLevel::TaskTypeDef {
+                    name,
+                    entries: Vec::new(),
+                    body: None,
+                    declarations: Vec::new(),
+                });
+            }
+
+            self.expect(&AdaToken::Is)?;
+            let mut entries = Vec::new();
+            while !matches!(self.current(), AdaToken::End | AdaToken::Eof) {
+                if matches!(self.current(), AdaToken::Entry) {
+                    entries.push(self.parse_entry_decl()?);
+                } else {
+                    let decl = self.parse_declaration()?;
+                    entries.push(decl);
+                }
+            }
+            self.expect(&AdaToken::End)?;
+            if let AdaToken::Identifier(_) = self.current() {
+                self.advance();
+            }
+            self.expect_semicolon()?;
+
+            Ok(AdaTopLevel::TaskTypeDef {
+                name,
+                entries,
+                body: None,
+                declarations: Vec::new(),
+            })
+        }
+    }
+
+    fn parse_entry_decl(&mut self) -> Result<AdaDecl, String> {
+        self.expect(&AdaToken::Entry)?;
+        let name = self.expect_identifier()?;
+        let params = if self.eat(&AdaToken::LParen) {
+            let p = self.parse_param_list()?;
+            self.expect(&AdaToken::RParen)?;
+            p
+        } else {
+            Vec::new()
+        };
+        self.expect_semicolon()?;
+        Ok(AdaDecl::EntryDecl {
+            name,
+            params,
+            family_index: None,
+        })
+    }
+
+    // ========== Protected (Ada 95) ==========
+
+    fn parse_protected(&mut self) -> Result<AdaTopLevel, String> {
+        self.expect(&AdaToken::Protected)?;
+
+        if self.eat(&AdaToken::Body) {
+            let name = self.expect_identifier()?;
+            self.expect(&AdaToken::Is)?;
+            let declarations = self.parse_declarations()?;
+            self.expect(&AdaToken::End)?;
+            if let AdaToken::Identifier(_) = self.current() {
+                self.advance();
+            }
+            self.expect_semicolon()?;
+
+            Ok(AdaTopLevel::ProtectedBody {
+                name,
+                declarations,
+            })
+        } else if self.eat(&AdaToken::Type) {
+            let name = self.expect_identifier()?;
+            self.expect(&AdaToken::Is)?;
+
+            let mut public_decls = Vec::new();
+            let mut private_decls = Vec::new();
+            let mut in_private = false;
+
+            while !matches!(self.current(), AdaToken::End | AdaToken::Eof) {
+                if self.eat(&AdaToken::Private) {
+                    in_private = true;
+                    continue;
+                }
+                if matches!(self.current(), AdaToken::Entry) {
+                    let entry = self.parse_entry_decl()?;
+                    if in_private {
+                        private_decls.push(entry);
+                    } else {
+                        public_decls.push(entry);
+                    }
+                } else {
+                    let decl = self.parse_declaration()?;
+                    if in_private {
+                        private_decls.push(decl);
+                    } else {
+                        public_decls.push(decl);
+                    }
+                }
+            }
+            self.expect(&AdaToken::End)?;
+            if let AdaToken::Identifier(_) = self.current() {
+                self.advance();
+            }
+            self.expect_semicolon()?;
+
+            Ok(AdaTopLevel::ProtectedTypeDef {
+                name,
+                public_decls,
+                private_decls,
+            })
+        } else {
+            // Single protected object
+            let name = self.expect_identifier()?;
+            self.expect(&AdaToken::Is)?;
+
+            let mut public_decls = Vec::new();
+            let mut private_decls = Vec::new();
+            let mut in_private = false;
+
+            while !matches!(self.current(), AdaToken::End | AdaToken::Eof) {
+                if self.eat(&AdaToken::Private) {
+                    in_private = true;
+                    continue;
+                }
+                if matches!(self.current(), AdaToken::Entry) {
+                    let entry = self.parse_entry_decl()?;
+                    if in_private {
+                        private_decls.push(entry);
+                    } else {
+                        public_decls.push(entry);
+                    }
+                } else {
+                    let decl = self.parse_declaration()?;
+                    if in_private {
+                        private_decls.push(decl);
+                    } else {
+                        public_decls.push(decl);
+                    }
+                }
+            }
+            self.expect(&AdaToken::End)?;
+            if let AdaToken::Identifier(_) = self.current() {
+                self.advance();
+            }
+            self.expect_semicolon()?;
+
+            Ok(AdaTopLevel::ProtectedTypeDef {
+                name,
+                public_decls,
+                private_decls,
+            })
+        }
+    }
+
+    // ========== Exception handlers ==========
+
+    fn parse_exception_handlers(&mut self) -> Result<Vec<AdaExceptionHandler>, String> {
+        let mut handlers = Vec::new();
+        while self.eat(&AdaToken::When) {
+            let mut exceptions = Vec::new();
+            let mut choice_param = None;
+
+            // Check for choice parameter: E : others =>
+            let first = self.expect_identifier()?;
+            if self.eat(&AdaToken::Colon) {
+                choice_param = Some(first);
+                exceptions.push(self.expect_identifier()?);
+            } else {
+                exceptions.push(first);
+            }
+
+            while self.eat(&AdaToken::Pipe) {
+                exceptions.push(self.expect_identifier()?);
+            }
+
+            self.expect(&AdaToken::Arrow)?;
+            let body = self.parse_stmt_list()?;
+
+            handlers.push(AdaExceptionHandler {
+                exceptions,
+                choice_param,
+                body,
+            });
+        }
+        Ok(handlers)
+    }
+
+    // ========== Representation clauses ==========
+
+    fn parse_representation_clause_top(&mut self) -> Result<AdaTopLevel, String> {
+        self.expect(&AdaToken::For)?;
+        let target = self.parse_dotted_name()?;
+
+        if self.eat(&AdaToken::Apostrophe) {
+            // for Type'Attribute use Expr;
+            let attribute = self.expect_identifier()?;
+            self.expect(&AdaToken::Use)?;
+            let value = self.parse_expression()?;
+            self.expect_semicolon()?;
+            Ok(AdaTopLevel::Pragma {
+                name: format!("rep_clause_{}_{}", target, attribute),
+                args: vec![value],
+            })
+        } else if self.eat(&AdaToken::Use) {
+            // for Type use record ... end record;
+            if self.eat(&AdaToken::Record) {
+                // Skip record representation fields for now
+                while !matches!(self.current(), AdaToken::End | AdaToken::Eof) {
+                    self.advance();
+                }
+                self.expect(&AdaToken::End)?;
+                self.expect(&AdaToken::Record)?;
+                self.expect_semicolon()?;
+                Ok(AdaTopLevel::Pragma {
+                    name: format!("record_rep_{}", target),
+                    args: vec![],
+                })
+            } else {
+                let value = self.parse_expression()?;
+                self.expect_semicolon()?;
+                Ok(AdaTopLevel::Pragma {
+                    name: format!("rep_{}", target),
+                    args: vec![value],
+                })
+            }
+        } else {
+            Err(format!("Expected ' or use after for {}", target))
+        }
     }
 }

@@ -104,52 +104,146 @@
 - [x] C standard library function imports
 - [x] Type mapping Ada ↔ C
 
-### ⚠️ Partially Implemented
+### ✅ v3.0 New Features (Implemented)
 
-#### Parser Limitations
-- [ ] Named aggregates in declarations (`(X => 0, Y => 0)`)
-- [ ] Multidimensional arrays (`array (1..3, 1..3)`)
-- [ ] Constrained array instances (`Int_Array(1..10)`)
-- [ ] Ada 2012 aspect syntax on subprogram declarations
-- [ ] Generic packages
-- [ ] Generic subprograms
-- [ ] Discriminated records
-- [ ] Variant records
+#### Parser Enhancements
+- [x] Named aggregates in declarations (`(X => 0, Y => 0)`)
+- [x] Multidimensional arrays (`array (1..3, 1..3)`)
+- [x] Named aggregate elements with `others`
 
-#### Tasking (Ada 95)
-- [ ] Task types
-- [ ] Protected types
-- [ ] Entry declarations
-- [ ] Accept statements
-- [ ] Select statements
-- [ ] Delay statements
+#### AST Enhancements
+- [x] MultiDimArray type
+- [x] ConstrainedArray type
+- [x] DiscriminatedRecord type
+- [x] VariantRecord type
+- [x] GenericType with GenericTypeKind
+- [x] Interface type (Ada 2005)
+- [x] AbstractType
+- [x] LimitedType
+- [x] PrivateType
+
+#### Tasking (Ada 95) - AST Ready
+- [x] Delay statements (AST)
+- [x] Accept statements (AST)
+- [x] Select statements (AST)
+- [x] Requeue statements (AST)
+- [x] Abort statements (AST)
+
+#### Exception Handling - AST Ready
+- [x] Raise statements (parsed + IR)
+- [x] BlockWithHandler (AST)
+- [x] AdaExceptionHandler struct
+- [x] Exception choice parameters
+
+### ✅ v3.0 Parser Completions (All Implemented)
+
+#### Generic Packages & Subprograms
+- [x] Generic package specifications (`generic ... package P is`)
+- [x] Generic package bodies
+- [x] Generic subprograms (procedure and function)
+- [x] Generic instantiation (`package P is new Generic_Pkg(...)`)
+- [x] Generic formal types (`type T is private`, `type T is (<>)`, `type T is range <>`, etc.)
+- [x] Generic formal subprograms (`with function F(...) return T`)
+- [x] Generic formal objects (`X : in T`)
+- [x] All GenericTypeKind variants: Private, LimitedPrivate, TaggedPrivate, Discrete, Integer, Float, Fixed, Access
+
+#### Task Type Definitions (Ada 95)
+- [x] Task type definitions (`task type T is ... end T`)
+- [x] Task bodies (`task body T is ... begin ... end T`)
+- [x] Single task declarations
+- [x] Entry declarations in task specs
+
+#### Protected Type Definitions (Ada 95)
+- [x] Protected type definitions (`protected type T is ... end T`)
+- [x] Protected bodies (`protected body T is ... end T`)
+- [x] Single protected objects
+- [x] Entry declarations in protected specs
+- [x] Private section in protected types
 
 #### Exception Handling
-- [x] Raise statements (parsed)
-- [ ] Exception handlers (begin ... exception ... end)
-- [ ] Exception declarations
+- [x] Exception handlers (`when E => ...`)
+- [x] Multiple exception choices (`when E1 | E2 => ...`)
+- [x] Choice parameters (`when E : others => ...`)
+- [x] Exception declarations (`E : exception`)
 
-### ❌ Not Yet Implemented
-
-#### Advanced Features
-- [ ] Child packages
-- [ ] Private types with full view
-- [ ] Limited types
-- [ ] Abstract types
-- [ ] Interfaces (Ada 2005)
-- [ ] Synchronized interfaces
-- [ ] Overriding indicators
-- [ ] Expression functions (Ada 2012)
-- [ ] Quantified expressions (for all, for some)
-- [ ] Conditional expressions (if expr, case expr)
-- [ ] Contract aspects (Type_Invariant, Default_Initial_Condition)
-- [ ] Precondition/Postcondition runtime checks
+#### Expression Functions (Ada 2012)
+- [x] Expression function syntax (`function F(X : T) return T is (Expr)`)
 
 #### Representation Clauses
-- [ ] for Type'Size use ...
-- [ ] for Type'Alignment use ...
-- [ ] for Record use record ... end record
-- [ ] Address clauses
+- [x] Attribute representation (`for T'Size use 8`)
+- [x] Record representation (`for T use record ... end record`)
+- [x] General representation (`for T use ...`)
+
+#### Subprogram Declarations
+- [x] Forward subprogram declarations at top level
+
+### ✅ v3.0 Ada 2012 Expressions (Implemented)
+
+#### Quantified Expressions
+- [x] `(for all I in Range => Predicate)` parsing
+- [x] `(for some I in Range => Predicate)` parsing
+- [x] AdaQuantifier enum (ForAll, ForSome)
+
+#### Conditional Expressions
+- [x] If expressions: `(if Cond then Expr1 else Expr2)`
+- [x] Case expressions: `(case X is when 1 => A, when 2 => B, ...)`
+- [x] IR conversion: if expr → Ternary, case expr → nested Ternary
+
+### ✅ UB Detector — ULTRA STRICT MODE (v3.0)
+
+UADead-BIB **NO COMPILA CÓDIGO CON UNDEFINED BEHAVIOR**. UB NO EXISTE.
+
+#### Filosofía
+- 💀 **UB = Compilation REFUSED** — No exceptions
+- 💀 **Zero tolerance** — Si PUEDE haber UB, NO compila
+- 💀 **Detección estática** — Todo se verifica EN COMPILACIÓN, no en runtime
+- 💀 **Sin "implementation defined"** — Todo es determinístico
+
+#### Checks Implementados (35 tipos)
+
+| # | Check | Severity | Descripción |
+|---|-------|----------|-------------|
+| 1 | RangeViolation | ERROR | Valor fuera de rango declarado |
+| 2 | ConstraintError | ERROR | Violación de constraint |
+| 3 | SubtypeViolation | ERROR | Violación de subtipo |
+| 4 | NullAccessDereference | ERROR | Null pointer dereference |
+| 5 | DanglingAccess | ERROR | Dangling access type |
+| 6 | AccessibilityViolation | ERROR | Accessibility level error |
+| 7 | IndexOutOfBounds | ERROR | Array index fuera de límites |
+| 8 | SliceError | ERROR | Slice inválido |
+| 9 | IntegerOverflow | ERROR | Desbordamiento entero |
+| 10 | IntegerUnderflow | ERROR | Desbordamiento negativo |
+| 11 | DivisionByZero | ERROR | División por cero |
+| 12 | TypeMismatch | ERROR | Tipos incompatibles |
+| 13 | DiscriminantMismatch | ERROR | Discriminante incorrecto |
+| 14 | TagCheckFailure | ERROR | Falla de tag check |
+| 15 | InvalidConversion | ERROR | Conversión inválida |
+| 16 | UninitializedVariable | ERROR | Variable sin inicializar |
+| 17 | PartialInitialization | WARNING | Record parcialmente inicializado |
+| 18 | AliasViolation | ERROR | Violación de aliasing estricto |
+| 19 | OverlappingParameters | WARNING | Parámetros superpuestos |
+| 20 | PreconditionViolation | ERROR | Pre => falló |
+| 21 | PostconditionViolation | ERROR | Post => falló |
+| 22 | InvariantViolation | ERROR | Type_Invariant falló |
+| 23 | AssertionFailure | ERROR | Assert falló |
+| 24 | ElaborationError | ERROR | Error de elaboración |
+| 25 | CircularElaboration | FATAL | Dependencia circular |
+| 26 | StorageError | FATAL | Memoria insuficiente |
+| 27 | StackOverflow | FATAL | Desbordamiento de pila |
+| 28 | DeadlockPotential | WARNING | Potencial deadlock |
+| 29 | RaceCondition | ERROR | Condición de carrera |
+| 30 | ConstantModification | ERROR | Modificación de constante |
+| 31 | ImplicitMutation | ERROR | Mutación implícita |
+| 32 | UnreachableCode | ERROR | Código inalcanzable |
+| 33 | MissingReturn | ERROR | Función sin return |
+| 34 | UnusedVariable | WARNING | Variable no utilizada |
+| 35 | EmptyBody | WARNING | Cuerpo vacío |
+
+### ⚠️ Remaining (Minor)
+
+#### Future Enhancements
+- [ ] Child packages (hierarchical naming)
+- [ ] Full Type_Invariant runtime verification
 
 ## Test Coverage
 

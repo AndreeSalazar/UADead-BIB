@@ -61,8 +61,8 @@ procedure Test_Ada_Canon is
       Year  : Year_Number;
    end record;
    
-   Origin : Point;
-   Birthday : Date;
+   Origin : Point := (X => 0, Y => 0);
+   Birthday : Date := (Day => 1, Month => 1, Year => 2000);
    
    -- ════════════════════════════════════════════════════════════
    -- 5. ARRAY TYPES
