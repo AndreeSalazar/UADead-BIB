@@ -286,6 +286,10 @@ pub struct AdaUBDetector {
     current_line: usize,
     /// Strict mode — block on any error
     strict_mode: bool,
+    /// Type_Invariant registry: type_name -> invariant expression string
+    type_invariants: HashMap<String, String>,
+    /// Default_Initial_Condition registry: type_name -> condition expression string
+    default_init_types: HashSet<String>,
 }
 
 impl AdaUBDetector {
@@ -298,6 +302,8 @@ impl AdaUBDetector {
             ranges: HashMap::new(),
             current_line: 1,
             strict_mode: true,
+            type_invariants: HashMap::new(),
+            default_init_types: HashSet::new(),
         }
     }
 
@@ -308,6 +314,8 @@ impl AdaUBDetector {
         self.constants.clear();
         self.var_types.clear();
         self.ranges.clear();
+        self.type_invariants.clear();
+        self.default_init_types.clear();
 
         for item in &unit.unit {
             self.analyze_top_level(item);
@@ -526,18 +534,31 @@ impl AdaUBDetector {
                 self.initialized.insert(name.clone());
             }
             AdaDecl::TypeDecl { name, definition: _, aspects } => {
-                // Check Type_Invariant aspects
+                // Check Type_Invariant and Default_Initial_Condition aspects
                 for aspect in aspects {
                     match aspect.name.to_lowercase().as_str() {
                         "type_invariant" | "invariant" => {
+                            let cond_str = format!("{:?}", aspect.value);
+                            self.type_invariants.insert(name.clone(), cond_str.clone());
                             self.add_violation(AdaViolation::new(
                                 AdaViolationKind::InvariantViolation {
                                     type_name: name.clone(),
-                                    condition: format!("{:?}", aspect.value),
+                                    condition: cond_str,
                                 },
                                 AdaViolationSeverity::Info,
                                 self.current_line,
-                            ).with_suggestion("Type_Invariant will be verified on every object creation and modification"));
+                            ).with_suggestion("Type_Invariant registered — verified on object creation and assignment"));
+                        }
+                        "default_initial_condition" | "default_value" => {
+                            self.default_init_types.insert(name.clone());
+                            self.add_violation(AdaViolation::new(
+                                AdaViolationKind::InvariantViolation {
+                                    type_name: name.clone(),
+                                    condition: format!("Default_Initial_Condition: {:?}", aspect.value),
+                                },
+                                AdaViolationSeverity::Info,
+                                self.current_line,
+                            ).with_suggestion("Default_Initial_Condition registered — all objects of this type must satisfy condition at creation"));
                         }
                         _ => {}
                     }

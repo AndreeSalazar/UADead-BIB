@@ -1,13 +1,18 @@
 -- ═══════════════════════════════════════════════════════════════
--- UB Test 05: Null Access Dereference
--- Expected: NullAccessDereference WARNING — potential null ptr
+-- UB Test 08: Aspects & Contracts (Ada 2012)
+-- Expected: PASS with warnings (unused variables)
 -- ═══════════════════════════════════════════════════════════════
 
-procedure Test_Null_Deref is
-   type Int_Ptr is access Integer;
-   P : Int_Ptr := null;
-   V : Integer := 0;
+procedure Test_Aspects is
+   type Positive_Pair is record
+      X : Integer;
+      Y : Integer;
+   end record;
+   
+   Pair : Positive_Pair := (X => 1, Y => 2);
+   Result : Integer := 0;
+   Unused_Var : Integer := 99;
 begin
-   -- Dereference a null pointer
-   V := P.all;
-end Test_Null_Deref;
+   Pair := (X => 10, Y => 20);
+   Result := Pair.X + Pair.Y;
+end Test_Aspects;

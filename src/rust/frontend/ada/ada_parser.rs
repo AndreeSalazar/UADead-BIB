@@ -673,9 +673,17 @@ impl AdaParser {
                 _ => break,
             };
 
-            self.expect(&AdaToken::Arrow)?;
-            let value = self.parse_expression()?;
-            aspects.push(AdaAspect { name, value });
+            // Some aspects are boolean (no => value), like Export, Inline, Pure
+            if self.eat(&AdaToken::Arrow) {
+                let value = self.parse_expression()?;
+                aspects.push(AdaAspect { name, value });
+            } else {
+                // Boolean aspect: Export, Inline, Atomic, Volatile, etc.
+                aspects.push(AdaAspect { 
+                    name, 
+                    value: AdaExpr::BoolLiteral(true),
+                });
+            }
 
             if !self.eat(&AdaToken::Comma) {
                 break;

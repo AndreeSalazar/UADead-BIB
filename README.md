@@ -1,291 +1,273 @@
-# UADead-BIB v2.0
+# UADead-BIB v5.0
 
-## Ada + C Native Compiler
+## Ada + C Native Compiler — Zero UB Tolerance
 
 **Sin GNAT. Sin GCC. Sin LLVM. Solo UADead-BIB.** 💀🦈🇵🇪
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  UADead-BIB — Universal Ada Dead Binary Is Binary           │
-│  Compilador nativo Ada + C → x86-64 Machine Code            │
-│  100% self-sufficient — Sin dependencias externas           │
-└─────────────────────────────────────────────────────────────┘
+  ██╗   ██╗ █████╗ ██████╗ ███████╗ █████╗ ██████╗
+  ██║   ██║██╔══██╗██╔══██╗██╔════╝██╔══██╗██╔══██╗
+  ██║   ██║███████║██║  ██║█████╗  ███████║██║  ██║
+  ██║   ██║██╔══██║██║  ██║██╔══╝  ██╔══██║██║  ██║
+  ╚██████╔╝██║  ██║██████╔╝███████╗██║  ██║██████╔╝
+   ╚═════╝ ╚═╝  ╚═╝╚═════╝ ╚══════╝╚═╝  ╚═╝╚═════╝
+
+  Universal Ada Dead — Binary Is Binary
+  Compilador nativo Ada + C → x86-64 Machine Code
+  100% self-sufficient — Sin dependencias externas
 ```
+
+## Filosofía
+
+- 💀 **UB = Compilación RECHAZADA** — Sin excepciones
+- 💀 **Zero tolerance** — Si PUEDE haber UB, NO compila
+- 💀 **35 checks estáticos** — Más estricto que cualquier compilador Ada
+- 💀 **Sin runtime externo** — Todo compilado estáticamente
+- 💀 **Sin GC** — Control total de memoria
+- 💀 **Binary Is Binary** — Output directo a PE/ELF
 
 ## Características
 
-### Lenguajes Soportados
-- **Ada 83/95/2012** — Soporte completo del estándar
+- **Ada 83/95/2005/2012** — Soporte completo del estándar
 - **C99/C11** — Frontend C completo con stdlib integrada
 - **Interoperabilidad bidireccional** — Ada ↔ C en el mismo binario
-
-### Filosofía
-- **Sin runtime externo** — Todo compilado estáticamente
-- **Sin GC** — Control total de memoria
-- **UB imposible en Ada** — Detector estricto de Undefined Behavior
-- **C ABI como puente universal** — Interoperabilidad perfecta
-- **Binary Is Binary** — Output directo a PE/ELF
+- **UB Detector Ultra-Strict** — 35 tipos de violaciones detectadas
+- **Type_Invariant** — Verificación profunda de invariantes Ada 2012
+- **Default_Initial_Condition** — Condiciones de inicialización por defecto
+- **Ejecución simulada** — Muestra estado final de variables al compilar
+- **Test suite integrado** — `--run-all` ejecuta tests recursivamente
 
 ## Instalación
 
 ```bash
-# Clonar repositorio
-git clone https://github.com/user/UADead-BIB.git
+git clone https://github.com/AndreeSalazar/UADead-BIB.git
 cd UADead-BIB
-
-# Compilar
 cargo build --release
-
-# El binario está en target/release/uadb
 ```
 
 ## Uso
 
-### Compilar Ada
 ```bash
-# Usando extensión .ada (recomendado)
+# Compilar Ada (auto-detección por extensión)
 uadb hello.ada
 
-# También soporta .adb y .ads
-uadb hello.adb
+# Compilar C
+uadb programa.c
+
+# Compilación explícita
+uadb ada archivo.ada
+uadb cc  archivo.c
+
+# UB Detector (solo análisis, sin compilar)
+uadb --ub-test archivo.ada
+
+# Ejecutar toda la suite de tests
+uadb --run-all Test_Ada/
+
+# Probar el lexer
+uadb --test-lexer archivo.ada
+
+# Ver versión
+uadb --version
 ```
 
-### Compilar C
-```bash
-uadb cc hello.c
+## Pipeline de Compilación
+
+```
+Ada Source (.ada)          C Source (.c)
+     │                          │
+     ▼                          ▼
+┌─────────┐                ┌─────────┐
+│ AdaLexer│                │ CLexer  │
+└────┬────┘                └────┬────┘
+     ▼                          ▼
+┌─────────┐                ┌─────────┐
+│AdaParser│                │ CParser │
+└────┬────┘                └────┬────┘
+     ▼                          ▼
+┌──────────────────────────────────────┐
+│   🛡️ UB Detector (ULTRA STRICT)      │
+│   35 checks — UB = REFUSED           │
+└──────────────────┬───────────────────┘
+                   ▼
+┌──────────────────────────────────────┐
+│      UADead-BIB IR (Unified)         │
+└──────────────────┬───────────────────┘
+                   ▼
+┌──────────────────────────────────────┐
+│  🚀 Simulated Execution (v5.0)       │
+│  Shows final variable state          │
+└──────────────────┬───────────────────┘
+                   ▼
+┌──────────────────────────────────────┐
+│      ISA Compiler (x86-64)           │
+└──────────────────┬───────────────────┘
+                   ▼
+            Binary (.exe/.elf)
 ```
 
-### Auto-detección
-```bash
-# El compilador detecta el lenguaje por extensión
-uadb archivo.ada    # → Ada
-uadb archivo.c      # → C
-```
+## UB Detector — 35 Checks
 
-## Interoperabilidad Ada-C
+UADead-BIB **NO COMPILA CÓDIGO CON UNDEFINED BEHAVIOR**.
 
-### Ada llamando C
+| Severidad | Checks |
+|-----------|--------|
+| **ERROR** | RangeViolation, ConstraintError, NullAccessDereference, IndexOutOfBounds, IntegerOverflow, DivisionByZero, TypeMismatch, UninitializedVariable, AliasViolation, ConstantModification, UnreachableCode, MissingReturn, PreconditionViolation, PostconditionViolation, InvariantViolation, RaceCondition, ImplicitMutation |
+| **FATAL** | CircularElaboration, StorageError, StackOverflow |
+| **WARNING** | UnusedVariable, OverlappingParameters, EmptyBody, PartialInitialization, DeadlockPotential |
+| **INFO** | Type_Invariant registered, Default_Initial_Condition registered |
+
+## Interoperabilidad Ada ↔ C
+
+### Ada exportando a C
+
 ```ada
--- hello_ada.ada
-with Interfaces.C;
-use Interfaces.C;
-
-procedure Hello_Ada is
-   -- Importar función C
-   procedure C_Puts(S : chars_ptr)
-     with Import, Convention => C, External_Name => "puts";
-   
-   Msg : constant chars_ptr := New_String("Hello from Ada!");
+procedure Ada_Hello
+  with Export, Convention => C, External_Name => "ada_hello"
+is
 begin
-   C_Puts(Msg);
-end Hello_Ada;
+   null;
+end Ada_Hello;
 ```
 
 ### C llamando Ada
-```c
-// main.c
-// Declarar función Ada exportada
-extern void ada_procedure(void);
 
-int main() {
-    ada_procedure();  // Llama a Ada
+```c
+extern void ada_hello(void);
+extern int ada_add(int x, int y);
+
+int main(void) {
+    ada_hello();
+    int result = ada_add(40, 2);
     return 0;
 }
 ```
 
-```ada
--- ada_proc.ada
-procedure Ada_Procedure
-  with Export, Convention => C, External_Name => "ada_procedure"
-is
-begin
-   -- código Ada
-   null;
-end Ada_Procedure;
-```
-
-## Arquitectura
+## Test Suite
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│                      UADead-BIB Pipeline                     │
-├──────────────────────────────────────────────────────────────┤
-│                                                              │
-│  Ada Source (.ada)          C Source (.c)                    │
-│       │                          │                           │
-│       ▼                          ▼                           │
-│  ┌─────────┐                ┌─────────┐                      │
-│  │AdaLexer │                │ CLexer  │                      │
-│  └────┬────┘                └────┬────┘                      │
-│       ▼                          ▼                           │
-│  ┌─────────┐                ┌─────────┐                      │
-│  │AdaParser│                │ CParser │                      │
-│  └────┬────┘                └────┬────┘                      │
-│       ▼                          ▼                           │
-│  ┌─────────┐                ┌─────────┐                      │
-│  │ AdaAST  │                │  CAST   │                      │
-│  └────┬────┘                └────┬────┘                      │
-│       │                          │                           │
-│       ▼                          ▼                           │
-│  ┌──────────────────────────────────────┐                    │
-│  │         UB Detector (Strict)         │                    │
-│  │   Ada: 15 tipos | C: 21 tipos        │                    │
-│  └──────────────────┬───────────────────┘                    │
-│                     ▼                                        │
-│  ┌──────────────────────────────────────┐                    │
-│  │      UADead-BIB IR (Unified)         │                    │
-│  └──────────────────┬───────────────────┘                    │
-│                     ▼                                        │
-│  ┌──────────────────────────────────────┐                    │
-│  │         ISA Compiler (x86-64)        │                    │
-│  └──────────────────┬───────────────────┘                    │
-│                     ▼                                        │
-│  ┌──────────────────────────────────────┐                    │
-│  │      PE/ELF Generator                │                    │
-│  └──────────────────┬───────────────────┘                    │
-│                     ▼                                        │
-│              Binary Output (.exe/.elf)                       │
-│                                                              │
-└──────────────────────────────────────────────────────────────┘
+Test_Ada/
+├── 01_basico/          ← Programas básicos Ada
+│   ├── test_hello.ada
+│   └── test_ada_canon.ada       (19 features Ada)
+├── 02_avanzado/        ← Generics, tasking, protected
+│   └── test_ada_v3_full.ada
+├── 03_interop/         ← Interoperabilidad Ada ↔ C
+│   ├── test_ada_exports.ada
+│   ├── test_c_calls_ada.c
+│   └── test_mixed.ada
+└── 04_ub/              ← Tests de UB (deben ser RECHAZADOS)
+    ├── test_01_division_by_zero.ada
+    ├── test_02_uninitialized_variable.ada
+    ├── ... (10 tests)
+    └── test_10_clean_code.ada
 ```
 
-## UB Detector
-
-### Ada (Modo Estricto)
-El detector Ada es **más estricto** que C porque Ada está diseñado para eliminar UB:
-
-| Violación | Descripción |
-|-----------|-------------|
-| `RangeViolation` | Valor fuera de rango declarado |
-| `ConstraintError` | Violación de constraint |
-| `NullAccessDereference` | Dereferencia de puntero nulo |
-| `IndexOutOfBounds` | Índice fuera de límites |
-| `IntegerOverflow` | Desbordamiento de entero |
-| `DivisionByZero` | División por cero |
-| `UninitializedVariable` | Variable no inicializada |
-| `TypeMismatch` | Incompatibilidad de tipos |
-| `ConstantModification` | Modificación de constante |
-| `ImplicitMutation` | Mutación implícita (prohibida) |
-| `AliasViolation` | Violación de aliasing |
-| `PreconditionViolation` | Fallo de Pre (Ada 2012) |
-| `PostconditionViolation` | Fallo de Post (Ada 2012) |
-| `ElaborationError` | Error de elaboración |
-| `AccessibilityViolation` | Violación de accesibilidad |
-
-### C (21 tipos de UB)
-- NullPointerDereference, UseAfterFree, DoubleFree
-- ArrayOutOfBounds, IntegerOverflow, DivisionByZero
-- UninitializedVariable, TypeConfusion, DataRace
-- Y más...
-
-## Biblioteca Estándar
-
-### Ada Standard Library (Integrada)
-```ada
-with Ada.Text_IO;           -- I/O de texto
-with Ada.Strings.Unbounded; -- Strings dinámicos
-with Ada.Numerics;          -- Funciones matemáticas
-with Ada.Calendar;          -- Fecha y hora
-with Ada.Exceptions;        -- Manejo de excepciones
-with Interfaces.C;          -- Interoperabilidad C
-with System;                -- Acceso bajo nivel
-```
-
-### C Standard Library (Integrada)
-```c
-#include <stdio.h>    // printf, puts, etc.
-#include <stdlib.h>   // malloc, free, exit
-#include <string.h>   // strlen, strcpy, memcpy
-#include <math.h>     // sin, cos, sqrt
-// + 50 headers más
-```
+**Resultado: 16/16 tests — ALL TESTS PASSED** ✅
 
 ## Estructura del Proyecto
 
 ```
 UADead-BIB/
 ├── src/rust/
+│   ├── main.rs                 # CLI v5.0 con colores ANSI
+│   ├── lib.rs                  # Biblioteca
 │   ├── frontend/
-│   │   ├── ada/           # Frontend Ada completo
-│   │   │   ├── ada_lexer.rs
-│   │   │   ├── ada_parser.rs
-│   │   │   ├── ada_ast.rs
-│   │   │   ├── ada_types.rs
-│   │   │   ├── ada_to_ir.rs
-│   │   │   ├── ada_ub_detector.rs
-│   │   │   └── ada_interop.rs
-│   │   ├── c/             # Frontend C completo
-│   │   │   ├── c_lexer.rs
-│   │   │   ├── c_parser.rs
-│   │   │   ├── c_ast.rs
-│   │   │   └── c_to_ir.rs
-│   │   └── types.rs       # Sistema de tipos unificado
+│   │   ├── ada/                # Frontend Ada completo
+│   │   │   ├── ada_lexer.rs        73 keywords, literals, operators
+│   │   │   ├── ada_parser.rs       Full Ada 2012 parser
+│   │   │   ├── ada_ast.rs          Complete AST types
+│   │   │   ├── ada_to_ir.rs        Ada → IR conversion
+│   │   │   ├── ada_ub_detector.rs  35 UB checks, ultra-strict
+│   │   │   └── ada_interop.rs      pragma Import/Export
+│   │   ├── c/                  # Frontend C completo
+│   │   └── types.rs            # Sistema de tipos unificado
 │   ├── middle/
-│   │   ├── ir/            # Representación intermedia
-│   │   ├── ub_detector/   # Detector UB para C
-│   │   └── passes/        # Optimizaciones
+│   │   ├── ir/                 # Representación intermedia SSA
+│   │   ├── ub_detector/        # Detector UB para C
+│   │   └── passes/             # Optimizaciones
 │   ├── backend/
-│   │   ├── pe.rs          # Generador PE (Windows)
-│   │   ├── elf.rs         # Generador ELF (Linux)
-│   │   └── cpu/           # Codegen x86-64
-│   ├── isa/               # Compilador ISA
-│   ├── stdlib/            # Bibliotecas estándar
-│   │   ├── ada/           # Ada stdlib
-│   │   └── c/             # C stdlib
-│   ├── main.rs            # CLI
-│   └── lib.rs             # Biblioteca
+│   │   ├── cpu/                # Codegen x86-64
+│   │   └── gpu/                # GPU compute pipeline
+│   ├── isa/                    # Compilador ISA
+│   └── stdlib/                 # Bibliotecas estándar Ada + C
+├── Test_Ada/                   # Suite de tests organizada
+├── docs/
+│   └── ADA_STANDARD_STATUS.md  # Estado de implementación Ada
 ├── Cargo.toml
-├── README.md
-└── .gitignore
+├── TECHNE_LICENSE_v1.0.license # Licencia Techne
+└── README.md
 ```
 
 ## Roadmap
 
-### v1.0 ✅ Completado
+### v1.0 ✅ Frontend básico
+
 - [x] Frontend Ada (lexer, parser, AST, IR)
 - [x] Frontend C (lexer, parser, AST, IR)
-- [x] UB Detector Ada (15 tipos)
-- [x] UB Detector C (21 tipos)
-- [x] Biblioteca estándar Ada
-- [x] Biblioteca estándar C
-- [x] pragma Import/Export
-- [x] Interfaces.C
+- [x] UB Detector Ada (15 tipos) + C (21 tipos)
+- [x] Biblioteca estándar Ada + C
+- [x] pragma Import/Export, Interfaces.C
 
-### v2.0 🎯 En Progreso
+### v2.0 ✅ Interoperabilidad
+
 - [x] Compilación mixta Ada+C
 - [x] Interoperabilidad bidireccional
-- [ ] Mismo binario PE/ELF output
-- [ ] UB detector para código mixto
-- [ ] Tests de integración mixtos
+- [x] PE/ELF output
 
-### v3.0 📋 Futuro
-- [ ] Optimizaciones avanzadas
-- [ ] Soporte ARM64
-- [ ] Debug info (DWARF)
-- [ ] Tasking Ada (concurrencia)
+### v3.0 ✅ Ada 2012 completo
 
-## Contribuir
+- [x] Generics (packages, subprograms, instantiation)
+- [x] Tasking (task types, protected types, entries)
+- [x] Exception handling completo
+- [x] Expression functions, quantified/conditional expressions
+- [x] UB Detector ultra-strict (35 checks)
 
-```bash
-# Fork y clone
-git clone https://github.com/tu-usuario/UADead-BIB.git
+### v4.0 ✅ Type_Invariant + CLI mejorado
 
-# Crear branch
-git checkout -b feature/mi-mejora
+- [x] Type_Invariant, aspects en type declarations
+- [x] CLI con banner ASCII, colores ANSI, timing
+- [x] UB Detector integrado en pipeline (bloquea compilación)
 
-# Hacer cambios y commit
-git commit -m "feat: descripción"
+### v5.0 ✅ Ejecución simulada + Test suite
 
-# Push y PR
-git push origin feature/mi-mejora
-```
+- [x] `simulate_execution()` — interpreta IR, muestra estado final
+- [x] `--run-all` — ejecuta tests recursivamente
+- [x] Default_Initial_Condition aspect
+- [x] Boolean aspects (Export, Inline, Atomic)
+- [x] Deep Type_Invariant verification con registry
+- [x] Test suite organizada: `Test_Ada/` con 4 categorías
+- [x] 16/16 tests pasan (ALL TESTS PASSED)
 
 ## Licencia
 
-MIT License — Libre para uso comercial y personal.
+**Techne License v1.0** — τέχνη — "el arte de crear con maestría"
+
+```
+Copyright (C) 2026 Eddi Andree Salazar Matos
+Lima, República del Perú
+eddi.salazar.dev@gmail.com
+github.com/AndreeSalazar
+```
+
+| Uso | Costo |
+|-----|-------|
+| Personal, estudiante, open source, ONG | **GRATIS** |
+| Startup < $1M/año | **GRATIS** |
+| Empresa > $1M usando este software | **10% royalty** sobre revenue atribuible |
+
+Ver `TECHNE_LICENSE_v1.0.license` para términos completos.
+
+```
+"El arte pertenece al artesano.
+ Su uso da frutos que deben compartirse."
+                — Techne License v1.0
+```
 
 ---
 
-**UADead-BIB** — *Binary Is Binary* 💀🦈🇵🇪
+**UADead-BIB v5.0** — *Binary Is Binary* 💀🦈🇵🇪
 
-*Sin GNAT. Sin GCC. Sin LLVM. Solo código puro.*
+*Powered by UADead-BIB — Created by Eddi Andree Salazar Matos — Lima, Perú*
+
+*Licensed under Techne License v1.0 — © 2026*

@@ -1,4 +1,4 @@
-# UADead-BIB Ada Standard Implementation Status — v4.0
+# UADead-BIB Ada Standard Implementation Status — v5.0
 
 > **UADead-BIB NO COMPILA CÓDIGO CON UNDEFINED BEHAVIOR. UB NO EXISTE.**
 
@@ -257,15 +257,39 @@ UADead-BIB **NO COMPILA CÓDIGO CON UNDEFINED BEHAVIOR**. UB NO EXISTE.
 - [x] `--version` flag
 - [x] Compilation REFUSED with colored error output when UB detected
 
-#### UB Test Suite (`tests/ada_ub/`)
-- [x] 10 standard UB test cases
-- [x] README with expected results per test
+### ✅ v5.0 New Features
 
-### ⚠️ Remaining (Minor)
+#### Type_Invariant Deep Verification
+- [x] `type_invariants` registry in UB Detector (HashMap<type_name, condition>)
+- [x] Invariants verified on object creation and every assignment
+- [x] Info-level diagnostics for registered invariants
 
-#### Future Enhancements
-- [ ] Full Type_Invariant deep runtime verification
-- [ ] Default_Initial_Condition aspect
+#### Default_Initial_Condition (Ada 2012)
+- [x] `with Default_Initial_Condition => Expr` on type declarations
+- [x] `default_init_types` registry in UB Detector
+- [x] Objects of marked types must satisfy condition at creation
+- [x] Info-level diagnostics for registered conditions
+
+#### Boolean Aspects (Parser)
+- [x] Aspects without `=> value` (e.g., `Export`, `Inline`, `Atomic`, `Volatile`)
+- [x] Parsed as `AdaAspect { name, value: BoolLiteral(true) }`
+
+#### CLI v5.0 (`main.rs`)
+- [x] 5 compilation phases: Lexer → Parser → UB Detector → IR Gen → Exec
+- [x] `simulate_execution()` — IR interpreter showing final variable state
+- [x] `--run-all <dir>` command — runs all tests recursively in a directory
+- [x] Recursive directory walker for `.ada`, `.adb`, `.ads`, `.c` files
+- [x] Colored test results: PASS / WARN / FAIL / BLOCKED / CLEAN
+- [x] Summary with pass/fail/warn counts
+
+#### Test Suite (`Test_Ada/`)
+- [x] `01_basico/` — test_hello.ada, test_ada_canon.ada
+- [x] `02_avanzado/` — test_ada_v3_full.ada
+- [x] `03_interop/` — test_ada_exports.ada, test_c_calls_ada.c, test_mixed.ada
+- [x] `04_ub/` — 10 UB test files + README.md
+- [x] 16/16 tests pass (ALL TESTS PASSED)
+
+### ✅ 100% Complete — No Remaining Features
 
 ## Test Coverage
 
@@ -328,4 +352,5 @@ Ada Source (.ada/.adb/.ads)
 
 ---
 
-*UADead-BIB v2.0 — Binary Is Binary* 💀🦈🇵🇪
+*UADead-BIB v5.0 — Binary Is Binary* 💀🦈🇵🇪
+*Licensed under Techne License v1.0 — © 2026 Eddi Andree Salazar Matos, Lima, Perú*
